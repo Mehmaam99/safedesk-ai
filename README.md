@@ -17,8 +17,29 @@ It answers from company policies and order data, drafts safe replies, and blocks
 - [ ] Phase 6 — Guardrails + human approval
 - [ ] Phase 7 — Multi-agent orchestration
 - [ ] Phase 8 — Tracing + evals
+- [ ] Phase 9 — Deployment (after all stages + CI/CD green)
 
 Docs: `docs/ARCHITECTURE.md` · `docs/TOOLS.md` (what tools/libraries are used and in which phase)
+
+## Working Agreement (how we build)
+
+**User writes the code. Assistant guides step-by-step** (contracts, checklists, explanations, review, debugging) — never hands over the whole implementation at once.
+
+### 9-Step Master Plan
+| Step | Stage | Status / Where |
+|---|---|---|
+| 1 | **Design & Documentation** | ✅ Done — `docs/ARCHITECTURE.md`, `README.md`, `docs/TOOLS.md` |
+| 2 | **Decide Tech Stack** | ✅ Declared in `pyproject.toml`; review/confirm before code |
+| 3 | **Task Distribution** | ✅ Phase-by-phase breakdown in this README (user implements each step) |
+| 4 | **Code Phase by Phase** | ⏳ Next: Phase 1 — Basic Chatbot |
+| 5 | **MCP Connection** | Phase 3 — `orders_server.py` + `mcp_tools.py` |
+| 6 | **Multi-Agent Orchestration** | Phase 7 — supervisor + specialists |
+| 7 | **Guardrails** | Phase 6 — input/output/tool guards + approval |
+| 8 | **Evals** | Phase 8 — golden set + pass^k + CI gate |
+| — | **Testing + CI/CD at EVERY stage** | `.github/workflows/ci.yml` + `cd.yml`, `ruff`, `pytest` (always) |
+| 9 | **Deployment** | Only after all stages pass CI/CD; `cd.yml` wired then |
+
+**Stage gate:** no next step until current step's *Done when*, tests, lint, and CI are green.
 
 ## Tools & Stack (summary)
 - **Dev/CI/CD:** Python 3.11+, `uv`, Git, GitHub Actions (CI + CD), `ruff`, `pytest`
@@ -36,6 +57,7 @@ safedesk-ai/
   README.md
   docs/
     ARCHITECTURE.md
+    TOOLS.md
   data/
     policies/        # refund, shipping, warranty, escalation, tone
     mock_db/         # customers.json, orders.json, tickets.json
@@ -340,9 +362,26 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 
 - Works locally (`uv run ...`)
 - Small test/check added
+- `uv run ruff check .` + `uv run pytest -q` pass
+- CI green on push
 - No secrets committed
-- README updated
-- Commit created with clear message
+- README + `docs/TOOLS.md` updated (if new tool added)
+- Commit created with clear message + pushed to `origin`
+
+---
+
+## Phase 9 — Deployment (final, after all stages)
+
+**Goal:** deliver a one-time setup to a client (no mandatory subscription).
+
+**Planned steps:**
+1. Final quality gate: all phases done, CI green, evals pass^3 on critical safety cases.
+2. Deployment target decision: client VPS (Windows/Linux) or lightweight cloud; Python/uv runtime + `.env` (client-owned keys).
+3. Wire real deploy command into `.github/workflows/cd.yml` (`workflow_dispatch` / `v*` tag, manual approval for production).
+4. Data seeding: `data/policies/`, `data/mock_db/` (later client's real data), SQLite paths.
+5. Smoke test on target + team training + 1-month free bug support handover.
+
+**Done when:** app runs on client machine/server, traces/logs accessible, README has run + reset commands, source handover terms clear.
 
 ## To Decide Later (deferred, will review before implementing)
 - **Evals ke liye kya use hoga** (test framework, golden dataset structure, judge model, Langfuse score wiring)
