@@ -1,0 +1,341 @@
+# SafeDesk AI
+
+SafeDesk AI is a **customer support copilot** for small businesses (e-commerce / D2C / agencies).  
+It answers from company policies and order data, drafts safe replies, and blocks risky actions unless a human approves them.
+
+> Build goal: learn the full agent system deeply (especially **guardrails + evals**) while creating a sellable MVP.
+
+## Current Status
+
+- [x] **Phase 0** — Scaffold + architecture docs + Git/CI/CD baseline
+- [ ] Phase 1 — Basic chatbot
+- [ ] Phase 2 — Agent + local tools
+- [ ] Phase 3 — MCP integration
+- [ ] Phase 4 — Harness / middleware
+- [ ] Phase 5 — Memory (short-term + long-term)
+- [ ] Phase 6 — Guardrails + human approval
+- [ ] Phase 7 — Multi-agent orchestration
+- [ ] Phase 8 — Tracing + evals
+
+Docs: `docs/ARCHITECTURE.md`
+
+## Planned Project Structure
+
+```text
+safedesk-ai/
+  app.py
+  .env.example
+  pyproject.toml
+  README.md
+  docs/
+    ARCHITECTURE.md
+  data/
+    policies/        # refund, shipping, warranty, escalation, tone
+    mock_db/         # customers.json, orders.json, tickets.json
+  servers/
+    orders_server.py # MCP server (Phase 3)
+  src/
+    safedesk/
+      __init__.py
+      config.py
+      models.py
+      chat.py
+      agent.py
+      tools.py
+      mcp_tools.py
+      middleware.py
+      guardrails.py
+      decisions.py
+      memory.py
+      persistence.py
+      observability.py
+      evals.py
+      prompts.py
+      run.py
+      user_context.py
+  learn/             # small lesson scripts (01-09)
+  tests/
+  scripts/
+```
+
+## Setup (will be completed in Phase 1)
+
+```powershell
+cd "D:\AI System Design\safedesk-ai"
+uv sync
+# Copy-Item .env.example .env
+# uv run python scripts/check_setup.py
+# uv run streamlit run app.py
+```
+
+---
+
+## Phase-by-Phase Build Plan
+
+**Rule:** complete the *Done When* checks of a phase before moving to the next.  
+**Rule:** update this README after every phase (status, run commands, notes).
+
+### Phase 0 — Scaffold + Architecture (DONE)
+**Goal:** create project skeleton, design blueprint, and Git/CI/CD baseline.
+
+**Built:** folders, `docs/ARCHITECTURE.md`, `README.md`, `.gitignore`, `.github/workflows/ci.yml`, `.github/workflows/cd.yml`.
+
+**Done when:** structure exists and architecture doc is clear.
+
+### Git + CI/CD (baseline)
+```powershell
+cd "D:\AI System Design\safedesk-ai"
+git init
+git add .
+git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
+# Create a GitHub repo, then:
+# git remote add origin https://github.com/<username>/safedesk-ai.git
+# git branch -M main
+# git push -u origin main
+```
+- **CI (`ci.yml`)** runs on every push/PR. During Phase 0 it prints a scaffold check; once `pyproject.toml` with `[project]` + `tests/` + `src/safedesk/evals.py` exist, it runs `ruff`, `pytest`, and `python -m safedesk.evals` automatically.
+- **CD (`cd.yml`)** is a placeholder/manual trigger (`workflow_dispatch` or `v*` tags). Real deployment command (VPS/Docker/cloud) will be added when deployment is ready.
+
+---
+
+### Phase 1 — Basic Chatbot (Mini ChatGPT)
+**Goal:** understand the core loop: message list -> model call -> answer.
+
+**Build (planned):**
+- `pyproject.toml`, `.env.example`, `.env`
+- `src/safedesk/config.py` (read `MODEL`)
+- `src/safedesk/models.py` (`get_model()`, fake/real)
+- `src/safedesk/fake_model.py` (offline)
+- `src/safedesk/chat.py` (`reply` / `stream_reply`)
+- `app.py` (Streamlit chat UI)
+- `learn/01_chatbot.py`
+
+**Input (how it goes in):**
+- User types message in Streamlit chat.
+- App stores it in `st.session_state.messages` as `{"role":"user","content":...}`.
+- App builds full message list: `[system, ...history]`.
+- Full list is sent to `model.invoke(messages)` (or stream).
+
+**Output (how it comes out):**
+- Model returns assistant text.
+- App shows answer in chat and appends `{"role":"assistant","content":...}` to history.
+- History lives only in RAM/session (refresh/restart = lost).
+
+**Done when:**
+- `uv run streamlit run app.py` works.
+- With `MODEL=fake`, bot replies without API key.
+- Multi-turn chat works in same session.
+
+**README update:** mark Phase 1 done, add exact setup/run commands.
+
+---
+
+### Phase 2 — Agent + Local Tools
+**Goal:** model can use tools (agent loop), not just chat.
+
+**Build (planned):**
+- `src/safedesk/tools.py` (`search_policies`, `refund_calculator`)
+- `src/safedesk/prompts.py`
+- `src/safedesk/user_context.py`
+- `src/safedesk/agent.py` (`create_agent`)
+- `src/safedesk/run.py` (stream steps + final answer)
+- `data/policies/*.md` sample policy docs
+- `learn/02_tool_by_hand.py`, `learn/03_agent_loop.py`
+
+**Input:**
+- User asks: "What is refund window?" or "Refund for $120 with 15% fee?"
+- Agent receives messages + user context.
+- Model decides to call a tool and returns tool args.
+
+**Output:**
+- Tool runs in Python and returns result.
+- Result goes back to model.
+- Model gives final answer. UI shows tool steps (🔧 tool call / result) + final reply.
+
+**Done when:**
+- Policy question triggers `search_policies`.
+- Math question triggers `refund_calculator` and answer is exact.
+- Small talk can answer without tool.
+
+**README update:** add tool list, sample questions, phase status.
+
+---
+
+### Phase 3 — MCP Integration (Orders/CRM)
+**Goal:** use tools served by external MCP server.
+
+**Build (planned):**
+- `servers/orders_server.py` (MCP server: `find_order`, `find_customer`, `list_tickets`)
+- `src/safedesk/mcp_tools.py` (discover/load MCP tools, graceful fallback)
+- mock DB: `data/mock_db/customers.json`, `orders.json`, `tickets.json`
+- `learn/08_mcp.py` (lesson)
+
+**Input:**
+- User asks: "Where is order #1042?" / "Customer email for Ali?"
+- Agent picks MCP tool (from discovered tools) with args.
+
+**Output:**
+- MCP client calls `orders_server.py` over stdio.
+- Server returns order/customer data.
+- Agent summarizes result for user.
+- If MCP server is down/misconfigured, app shows MCP error status but still works for local tools.
+
+**Done when:**
+- `scripts/check_setup.py` or UI shows MCP server/tools status.
+- Order/customer lookup works via MCP tool.
+- Failure of one MCP server does not crash whole app.
+
+**README update:** add MCP setup/run notes.
+
+---
+
+### Phase 4 — Harness / Middleware
+**Goal:** make agent reliable and controlled.
+
+**Build (planned):**
+- `src/safedesk/middleware.py`
+- limits, retries, tool error handling, PII redaction
+- policy hook (`@wrap_tool_call`) for blocked domains/unsafe URLs/invalid args
+- context trimming/summarization
+- `learn/04_middleware.py`
+
+**Input:**
+- Any user request (normal or problematic).
+- Tool/model calls pass through middleware layers.
+
+**Output:**
+- Safe/controlled behavior: retries on transient errors, clear tool error messages, blocked unsafe tool calls, redacted sensitive patterns.
+- User gets safe response instead of crash/hang.
+
+**Done when:**
+- Model/tool call limits work.
+- Tool failure returns readable error to agent.
+- PII redaction works in logs/context (as designed).
+- Policy hook blocks disallowed action.
+
+**README update:** add middleware table and config knobs.
+
+---
+
+### Phase 5 — Memory (Short-term + Long-term)
+**Goal:** persist chats and remember useful user facts.
+
+**Build (planned):**
+- `src/safedesk/persistence.py` (SQLite checkpointer + store)
+- `src/safedesk/memory.py` (remember/recall/forget, fact extraction)
+- update `agent.py` to pass checkpointer/store
+- update `app.py` for threads/new chat/memory panel
+- `learn/05_memory.py`
+
+**Input:**
+- User chats in a thread (`thread_id`).
+- User says preference/fact ("Reply in Urdu", "Use short answers") or asks to remember/forget.
+
+**Output:**
+- **Short-term memory:** chat messages saved by `thread_id` (resume after restart).
+- **Long-term memory:** useful facts saved by `user_id` (available in new chats).
+- UI can show/delete memory facts.
+
+**Done when:**
+- Same thread keeps context after refresh/restart.
+- New thread is fresh but long-term user facts can still be recalled.
+- User can see and delete saved facts.
+
+**README update:** add DB paths, memory behavior, reset instructions.
+
+---
+
+### Phase 6 — Guardrails + Human Approval
+**Goal:** make system safe for real support use.
+
+**Build (planned):**
+- `src/safedesk/guardrails.py` (input/output guards)
+- `src/safedesk/decisions.py` (rules/LLM decision model)
+- `send_customer_reply` risky tool + approval interrupt
+- policy tests for injection/leak/approval bypass
+- `learn/06_approval.py`
+
+**Input:**
+- Normal request, prompt injection, data-leak attempt, or risky send-email action.
+
+**Output:**
+- **Allow:** normal response.
+- **Block:** safe refusal.
+- **Escalate:** handoff message.
+- **Risky action:** pause and ask human to Approve/Edit/Reject; only approved action executes.
+
+**Done when:**
+- Prompt injection is blocked.
+- Cross-customer PII leak is withheld.
+- `send_customer_reply` cannot execute without approval.
+- Guardrail failures follow fail-closed policy (for critical checks).
+
+**README update:** add guardrail table, approval flow, safety notes.
+
+---
+
+### Phase 7 — Multi-Agent Orchestration
+**Goal:** split work across specialist agents.
+
+**Build (planned):**
+- `src/safedesk/agents.py` (supervisor + specialists)
+- `policy_agent`, `orders_agent`, `research_agent`
+- supervisor delegates via agent-tools
+- `learn/07_subagent.py`
+
+**Input:**
+- Complex query: "What is refund policy for order #1042 and draft reply?"
+- Supervisor decides which specialist(s) to call.
+
+**Output:**
+- Specialists run in isolated contexts with relevant tools.
+- Supervisor gets only final specialist answers and composes one user-facing response.
+
+**Done when:**
+- Multi-part question delegates to correct specialists.
+- Final answer combines policy + order info correctly.
+- User context/permissions still enforced inside specialists.
+
+**README update:** add agent diagram/map and examples.
+
+---
+
+### Phase 8 — Tracing + Evals (Quality Gate)
+**Goal:** observe behavior and prove reliability.
+
+**Build (planned):**
+- `src/safedesk/observability.py` (trace middleware)
+- `src/safedesk/evals.py` (golden cases, pass^k, safety evals)
+- optional Langfuse wiring
+- `learn/09_evals.py`
+- CI command for tests + evals
+
+**Input:**
+- Normal runs (for traces) and golden eval cases (for scoring).
+
+**Output:**
+- Trace panel shows model/tool steps, latency, tokens.
+- Eval report shows PASS/FAIL per case and overall pass^k.
+- Safety regressions fail the build.
+
+**Done when:**
+- Traces visible in UI.
+- Golden eval suite runs locally.
+- Critical safety cases pass consistently (pass^3 target).
+
+**README update:** final run commands, eval commands, demo script, known limits.
+
+---
+
+## Definition of Done (Every Phase)
+
+- Works locally (`uv run ...`)
+- Small test/check added
+- No secrets committed
+- README updated
+- Commit created with clear message
+
+## Notes
+
+- This project is for learning + MVP demo. AI can make mistakes; risky actions must stay behind guardrails and human approval.
+- Real deployment should add auth, tenant isolation, audit logs, and production DB hardening.

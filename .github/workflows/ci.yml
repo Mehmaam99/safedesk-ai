@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      MODEL: fake          # run checks offline (no API keys)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Detect project stage
+        id: check
+        shell: bash
+        run: |
+          if [ -f pyproject.toml ] && grep -q "\[project\]" pyproject.toml; then
+            echo "python=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "python=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ -d tests ] && find tests -name "test_*.py" | grep -q .; then
+            echo "tests=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tests=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ -d src/safedesk ] && find src/safedesk -name "evals.py" | grep -q .; then
+            echo "evals=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "evals=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sync dependencies
+        if: steps.check.outputs.python == 'true'
+        run: uv sync
+
+      - name: Lint
+        if: steps.check.outputs.python == 'true'
+        run: uv run ruff check .
+
+      - name: Tests
+        if: steps.check.outputs.tests == 'true'
+        run: uv run pytest -q
+
+      - name: Evals (golden set, pass^3)
+        if: steps.check.outputs.evals == 'true'
+        run: uv run python -m safedesk.evals
+
+      - name: Scaffold check
+        if: steps.check.outputs.python == 'false'
+        run: |
+          echo "Phase 0 scaffold detected."
+          echo "Add Phase 1 files (pyproject.toml with [project], src/, tests/) to enable full CI checks."

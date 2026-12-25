@@ -1,0 +1,63 @@
+name: CD
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deploy target"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment || 'production' }}
+    env:
+      MODEL: fake
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Detect project stage
+        id: check
+        shell: bash
+        run: |
+          if [ -f pyproject.toml ] && grep -q "\[project\]" pyproject.toml; then
+            echo "python=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "python=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sync dependencies
+        if: steps.check.outputs.python == 'true'
+        run: uv sync
+
+      - name: Tests (safety gate before deploy)
+        if: steps.check.outputs.python == 'true'
+        run: |
+          if [ -d tests ] && find tests -name "test_*.py" | grep -q .; then
+            uv run pytest -q
+          else
+            echo "No tests yet - skipping."
+          fi
+
+      # ---------------------------------------------------------------
+      # TODO: Replace this block with your real deploy target.
+      # Examples:
+      # - Docker build + push to registry
+      # - SSH to VPS and pull latest + restart service
+      # - Deploy to Render/Railway/Fly.io/Azure
+      # ---------------------------------------------------------------
+      - name: Deploy (placeholder)
+        run: |
+          echo "CD pipeline is wired."
+          echo "Add your deployment command here (VPS/Docker/Cloud)."
+          echo "Recommended: deploy only after CI passes and manual approval for production."
