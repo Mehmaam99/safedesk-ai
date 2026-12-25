@@ -1,0 +1,92 @@
+# SafeDesk AI — Tools & Stack Used
+
+> Ye document batata hai **project me kaun-kaun se tools/libraries/services use ho rahe hain**, kab add honge, aur kis kaam ke liye.  
+> Har phase ke baad is file ko update karna hai.
+
+---
+
+## 1. Development & Build Tools ( setup / CI / CD )
+
+| Tool | Kis liye use hua | Kab | Status |
+|---|---|---|---|
+| **Python 3.11+** | Core language | Phase 0 | ✅ |
+| **uv** | Package/dependency manager + virtual environment + `uv sync` + `uv run` | Phase 0 | ✅ |
+| **Git** | Version control, commits, branch | Phase 0 | ✅ |
+| **GitHub Actions (CI)** | Har push/PR pe lint + tests + evals | Phase 0 | ✅ |
+| **GitHub Actions (CD)** | Manual/tag-based deploy pipeline (placeholder abhi) | Phase 0 | ✅ |
+| **ruff** | Fast Python lint/check (`uv run ruff check .`) | Phase 0 | ✅ |
+| **pytest** | Unit/integration tests (`uv run pytest -q`) | Phase 0 | ✅ |
+| **.env / python-dotenv** | Secrets & config (`.env` git-ignored, `.env.example` committed) | Phase 1 | ✅ |
+
+### CI/CD workflow files
+- `.github/workflows/ci.yml` — CI checks
+- `.github/workflows/cd.yml` — CD placeholder
+- `.gitignore` — `.env`, `.venv`, `__pycache__`, SQLite files ignore
+
+---
+
+## 2. Libraries / Frameworks (code me import hone wali cheezein)
+
+| Library | Kis liye | Phase | Status |
+|---|---|---|---|
+| **streamlit** | Chat UI (`app.py`) | Phase 1 | ✅ declared |
+| **langchain** | `create_agent`, tools, middleware, structured output | Phase 2 | ✅ declared |
+| **langgraph** | Agent runtime, checkpointer (`SqliteSaver`), state/interrupts | Phase 2/5/6 | ✅ declared |
+| **langchain-core** | Messages (`HumanMessage`, `AIMessage`, `ToolMessage`) | Phase 2 | ✅ via langchain |
+| **langchain-anthropic** | Anthropic provider (optional real model) | Phase 1 | ✅ declared |
+| **langchain-openai** | OpenAI provider + optional Decisions API | Phase 1/6 | ✅ declared |
+| **langchain-openrouter** | OpenRouter provider (ek key, kayi models) | Phase 1 | ✅ declared |
+| **langchain-mcp-adapters** | MCP servers se tools discover/call | Phase 3 | ✅ declared |
+| **mcp** | Local MCP server banane ke liye (`FastMCP`) | Phase 3 | ✅ declared |
+| **python-dotenv** | `.env` load | Phase 1 | ✅ declared |
+| **pydantic** | Structured schemas (`Verdict`, `MemoryUpdate`) | Phase 5/8 | via langchain |
+| **langfuse** (optional) | Cloud tracing + eval scores | Phase 8 | later enable |
+
+> Declared in `pyproject.toml`; actual code me jab phase aayega tab import hoga.
+
+---
+
+## 3. Agent Tools (model jo tools call karega)
+
+Ye wo **tools hain jo AI agent use karega** (alag se development tools se).
+
+| Tool / Server | Kya karta hai | Phase | Status |
+|---|---|---|---|
+| **FakeModel** | Offline test double (`MODEL=fake`) — no API key | Phase 1 | ⏳ next |
+| `search_policies` | `data/policies/*.md` se refund/shipping/warranty/SOP sections dhoondta hai | Phase 2 | ⏳ planned |
+| `refund_calculator` | Refund/discount ka exact math (AST safe arithmetic) | Phase 2 | ⏳ planned |
+| `find_order` (MCP) | Order status/details lookup | Phase 3 | ⏳ planned |
+| `find_customer` (MCP) | Customer lookup | Phase 3 | ⏳ planned |
+| `list_tickets` (MCP) | Ticket history | Phase 3 | ⏳ planned |
+| `orders_server.py` | Local MCP server (`FastMCP`, stdio) jo upar wale tools serve karta hai | Phase 3 | ⏳ planned |
+| **Tavily / fetch / time MCP** | Optional web research + page read + timezone | Phase 3/7 | ⏳ optional |
+| `send_customer_reply` | Risky tool: reply draft/email bhejna (approval zaroori) | Phase 6 | ⏳ planned |
+| `remember` | Long-term fact save karna | Phase 5 | ⏳ planned |
+| `recall` | Saved facts dekhna | Phase 5 | ⏳ planned |
+| `forget` | Saved facts delete karna | Phase 5 | ⏳ planned |
+
+---
+
+## 4. Data & Storage Tools
+
+| Item | Kya | Phase | Status |
+|---|---|---|---|
+| `data/policies/*.md` | Refund, shipping, warranty, escalation, tone docs | Phase 2 | ⏳ planned |
+| `data/mock_db/*.json` | Mock customers/orders/tickets | Phase 3 | ⏳ planned |
+| `data/state.sqlite` | Short-term chat checkpointer (`SqliteSaver`) | Phase 5 | ⏳ planned |
+| `data/state-memory.sqlite` | Long-term user facts store (`SqliteStore`) | Phase 5 | ⏳ planned |
+| **Langfuse** | Optional external trace/eval score store | Phase 8 | ⏳ optional |
+
+---
+
+## 5. Phase-wise "Abhi tak kya use hua" (current snapshot)
+
+**Phase 0 (done):** Python, uv, Git, GitHub Actions CI/CD, ruff, pytest, `.gitignore`, `.env.example`, README, ARCHITECTURE.md, TOOLS.md.
+
+**Phase 1 (baseline, in progress):**
+- `.env.example` → `MODEL=fake` + optional provider keys
+- `pyproject.toml` → declared all stack deps
+- `scripts/check_setup.py` → Python/.env/packages check
+- `src/safedesk/__init__.py`, `tests/test_baseline.py`
+
+**Rule:** jab bhi naya tool/library/tool-call add karo → is file me row add karo + README status update + commit.

@@ -8,6 +8,7 @@ It answers from company policies and order data, drafts safe replies, and blocks
 ## Current Status
 
 - [x] **Phase 0** — Scaffold + architecture docs + Git/CI/CD baseline
+- [x] **Baseline** — `pyproject.toml`, `.env.example`, `src/safedesk/__init__.py`, `scripts/check_setup.py`, `tests/test_baseline.py`, `docs/TOOLS.md`
 - [ ] Phase 1 — Basic chatbot
 - [ ] Phase 2 — Agent + local tools
 - [ ] Phase 3 — MCP integration
@@ -17,7 +18,13 @@ It answers from company policies and order data, drafts safe replies, and blocks
 - [ ] Phase 7 — Multi-agent orchestration
 - [ ] Phase 8 — Tracing + evals
 
-Docs: `docs/ARCHITECTURE.md`
+Docs: `docs/ARCHITECTURE.md` · `docs/TOOLS.md` (what tools/libraries are used and in which phase)
+
+## Tools & Stack (summary)
+- **Dev/CI/CD:** Python 3.11+, `uv`, Git, GitHub Actions (CI + CD), `ruff`, `pytest`
+- **App/Agent:** Streamlit, LangChain, LangGraph, langchain MCP adapters, MCP (FastMCP), python-dotenv, optional Anthropic/OpenAI/OpenRouter/Langfuse
+- **Agent tools (phase-wise):** `search_policies`, `refund_calculator`, MCP `orders_server` (`find_order`, `find_customer`, `list_tickets`), `remember/recall/forget`, `send_customer_reply` (approval)
+- Full details: `docs/TOOLS.md`
 
 ## Planned Project Structure
 
@@ -58,13 +65,15 @@ safedesk-ai/
   scripts/
 ```
 
-## Setup (will be completed in Phase 1)
+## Setup (baseline ready)
 
 ```powershell
 cd "D:\AI System Design\safedesk-ai"
 uv sync
-# Copy-Item .env.example .env
-# uv run python scripts/check_setup.py
+Copy-Item .env.example .env
+uv run python scripts/check_setup.py
+uv run pytest -q
+# Phase 1 ke baad:
 # uv run streamlit run app.py
 ```
 
@@ -75,12 +84,12 @@ uv sync
 **Rule:** complete the *Done When* checks of a phase before moving to the next.  
 **Rule:** update this README after every phase (status, run commands, notes).
 
-### Phase 0 — Scaffold + Architecture (DONE)
-**Goal:** create project skeleton, design blueprint, and Git/CI/CD baseline.
+### Phase 0 + Baseline — Scaffold, Architecture, CI/CD (DONE)
+**Goal:** project skeleton, design blueprint, Git/CI/CD, dependency baseline, and tools documentation.
 
-**Built:** folders, `docs/ARCHITECTURE.md`, `README.md`, `.gitignore`, `.github/workflows/ci.yml`, `.github/workflows/cd.yml`.
+**Built:** folders, `docs/ARCHITECTURE.md`, `docs/TOOLS.md`, `README.md`, `.gitignore`, `.github/workflows/ci.yml`, `.github/workflows/cd.yml`, `pyproject.toml`, `.env.example`, `scripts/check_setup.py`, `src/safedesk/__init__.py`, `tests/test_baseline.py`.
 
-**Done when:** structure exists and architecture doc is clear.
+**Done when:** `uv sync`, `Copy-Item .env.example .env`, `uv run python scripts/check_setup.py`, `uv run pytest -q` work.
 
 ### Git + CI/CD (baseline)
 ```powershell
