@@ -90,3 +90,24 @@ Ye wo **tools hain jo AI agent use karega** (alag se development tools se).
 - `src/safedesk/__init__.py`, `tests/test_baseline.py`
 
 **Rule:** jab bhi naya tool/library/tool-call add karo → is file me row add karo + README status update + commit.
+
+---
+
+## 6. To Decide Later (baad me detail se dekhenge)
+
+Ye 3 cheezein abhi finalize nahi karni — unke phase se pehle review karenge:
+
+1. **Evals ke liye kya use hua / use hoga**
+   - Abhi baseline: `pytest` (smoke test)
+   - Baad me decide: golden set format, exact/code checks, LLM judge (`Verdict`), `pass^k`, Langfuse score pushing, CI gate
+   - Dekhna hoga: judge model kya ho, kitne trials, critical safety cases
+
+2. **Guardrails ke liye kya use hua / use hoga**
+   - Abhi baseline: koi guardrail nahi (Phase 1/2/3 me nahi)
+   - Baad me decide: `rules` (offline regex) vs chat-based structured decision model vs OpenAI Decisions API; `GUARD_THRESHOLD`, `GUARD_FAIL_OPEN`
+   - Dekhna hoga: kaunse input/output/tool rules, fail-closed policy, metrics
+
+3. **Free MCP servers kaun se use kar sakte hain**
+   - Plan me: local `orders_server.py` (free, khud bana), `time` / `fetch` (free, `uvx` se), `tavily` (free tier, API key + limits)
+   - Baad me verify karna hoga: availability, auth/key, rate limits, Pakistan/network access, offline fallback
+

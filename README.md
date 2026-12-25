@@ -344,6 +344,13 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 - README updated
 - Commit created with clear message
 
+## To Decide Later (deferred, will review before implementing)
+- **Evals ke liye kya use hoga** (test framework, golden dataset structure, judge model, Langfuse score wiring)
+- **Guardrails ke liye kya use hoga** (decision model backend: rules vs LLM, thresholds, fail-closed policy)
+- **Free MCP servers** kaun se use kar sakte hain (transport, auth/key requirements, rate limits)
+
+See `docs/TOOLS.md` → "To Decide Later" section.
+
 ## Notes
 
 - This project is for learning + MVP demo. AI can make mistakes; risky actions must stay behind guardrails and human approval.
