@@ -9,7 +9,7 @@ It answers from company policies and order data, drafts safe replies, and blocks
 
 - [x] **Phase 0** — Scaffold + architecture docs + Git/CI/CD baseline
 - [x] **Baseline** — `pyproject.toml`, `.env.example`, `src/safedesk/__init__.py`, `scripts/check_setup.py`, `tests/test_baseline.py`, `docs/TOOLS.md`
-- [ ] Phase 1 — Basic chatbot
+- [x] **Phase 1** — Basic chatbot (fake model + Streamlit UI + tests)
 - [ ] Phase 2 — Agent + local tools
 - [ ] Phase 3 — MCP integration
 - [ ] Phase 4 — Harness / middleware
@@ -31,7 +31,7 @@ Docs: `docs/ARCHITECTURE.md` · `docs/TOOLS.md` (what tools/libraries are used a
 | 1 | **Design & Documentation** | ✅ Done — `docs/ARCHITECTURE.md`, `README.md`, `docs/TOOLS.md` |
 | 2 | **Decide Tech Stack** | ✅ Declared in `pyproject.toml`; review/confirm before code |
 | 3 | **Task Distribution** | ✅ Phase-by-phase breakdown in this README (user implements each step) |
-| 4 | **Code Phase by Phase** | ⏳ Next: Phase 1 — Basic Chatbot |
+| 4 | **Code Phase by Phase** | ⏳ Next: Phase 2 — Tools + Agent (Phase 1 done) |
 | 5 | **MCP Connection** | Phase 3 — `orders_server.py` + `mcp_tools.py` |
 | 6 | **Multi-Agent Orchestration** | Phase 7 — supervisor + specialists |
 | 7 | **Guardrails** | Phase 6 — input/output/tool guards + approval |
@@ -87,7 +87,7 @@ safedesk-ai/
   scripts/
 ```
 
-## Setup (baseline ready)
+## Setup (Phase 1 ready)
 
 ```powershell
 cd "D:\AI System Design\safedesk-ai"
@@ -95,8 +95,8 @@ uv sync
 Copy-Item .env.example .env
 uv run python scripts/check_setup.py
 uv run pytest -q
-# Phase 1 ke baad:
-# uv run streamlit run app.py
+uv run ruff check .
+uv run streamlit run app.py   # http://localhost:8501
 ```
 
 ---
@@ -129,17 +129,18 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 
 ---
 
-### Phase 1 — Basic Chatbot (Mini ChatGPT)
+### Phase 1 — Basic Chatbot (Mini ChatGPT) (DONE)
 **Goal:** understand the core loop: message list -> model call -> answer.
 
-**Build (planned):**
-- `pyproject.toml`, `.env.example`, `.env`
+**Built:**
+- `pyproject.toml`, `.env.example`, `.env`, `uv.lock`
 - `src/safedesk/config.py` (read `MODEL`)
 - `src/safedesk/models.py` (`get_model()`, fake/real)
 - `src/safedesk/fake_model.py` (offline)
-- `src/safedesk/chat.py` (`reply` / `stream_reply`)
-- `app.py` (Streamlit chat UI)
-- `learn/01_chatbot.py`
+- `src/safedesk/chat.py` (`reply`)
+- `app.py` (Streamlit chat UI, `st.session_state.history`)
+- `learn/01_chatbot.py` (CLI demo)
+- `tests/test_models.py`, `tests/test_chat.py` (3 tests pass), `ruff` clean
 
 **Input (how it goes in):**
 - User types message in Streamlit chat.
@@ -157,7 +158,7 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 - With `MODEL=fake`, bot replies without API key.
 - Multi-turn chat works in same session.
 
-**README update:** mark Phase 1 done, add exact setup/run commands.
+**Verified:** `uv run pytest -q` (3 passed), `uv run ruff check .` (clean), `uv run streamlit run app.py` OK.
 
 ---
 
