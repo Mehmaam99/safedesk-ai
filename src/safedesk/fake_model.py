@@ -43,26 +43,39 @@ class FakeModel(BaseChatModel):
                          if m.type == "human"), "")
         q = question.lower()
         call: dict[str, Any] | None = None
+        cid = "call_" + uuid.uuid4().hex[:8]
 
         if ("refund_calculator" in self.tool_names
                 and re.search(r"\d+.*%|refund.*\d+|\d+.*refund", q)):
             amount = re.search(r"[\d.]+", question)
             pct = re.search(r"(\d+(?:\.\d+)?)\s*%", question)
-            call = {
-                "name": "refund_calculator",
-                "args": {
-                    "amount": float(amount.group(0)) if amount else 100.0,
-                    "percent": float(pct.group(1)) if pct else 0.0,
-                },
-                "id": "call_" + uuid.uuid4().hex[:8],
-            }
+            call = {"name": "refund_calculator",
+                    "args": {"amount": float(amount.group(0)) if amount else 100.0,
+                             "percent": float(pct.group(1)) if pct else 0.0},
+                    "id": cid}
+        elif ("find_order" in self.tool_names
+                and re.search(r"order\s*#?\s*\d+|#\d+|\bstatus\b", q)):
+            m = re.search(r"#?(\d{3,})", question)
+            call = {"name": "find_order",
+                    "args": {"order_id": m.group(1) if m else "1042"},
+                    "id": cid}
+        elif ("list_tickets" in self.tool_names
+                and re.search(r"ticket", q)):
+            m = re.search(r"C\d+", question, re.I)
+            call = {"name": "list_tickets",
+                    "args": {"customer_id": m.group(0).upper() if m else "C101"},
+                    "id": cid}
+        elif ("find_customer" in self.tool_names
+                and re.search(r"customer|email|phone|who is", q)):
+            m = re.search(r"(?:customer|contact|for)\s+([A-Za-z]+)", question, re.I)
+            call = {"name": "find_customer",
+                    "args": {"name": m.group(1) if m else "Ali"},
+                    "id": cid}
         elif ("search_policies" in self.tool_names
                 and re.search(r"policy|refund|shipping|warranty|delivery|escalat", q)):
-            call = {
-                "name": "search_policies",
-                "args": {"query": question[:200]},
-                "id": "call_" + uuid.uuid4().hex[:8],
-            }
+            call = {"name": "search_policies",
+                    "args": {"query": question[:200]},
+                    "id": cid}
 
         msg = (AIMessage(content="", tool_calls=[call]) if call
                else AIMessage(content=f"(fake model) You asked: {question[:200]}"))

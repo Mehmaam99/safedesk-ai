@@ -91,6 +91,8 @@ Ye wo **tools hain jo AI agent use karega** (alag se development tools se).
 - `scripts/check_setup.py` → Python/.env/packages check
 - `src/safedesk/__init__.py`, `tests/test_baseline.py`
 
+**Phase 3 (done):** local `orders` MCP server (`FastMCP`, stdio), `mcp_tools.py` client with sync adapter + graceful fallback, mock DB JSONs, agent+fake model wired, `learn/08_mcp.py`, tests.
+
 **Rule:** jab bhi naya tool/library/tool-call add karo → is file me row add karo + README status update + commit.
 
 ---

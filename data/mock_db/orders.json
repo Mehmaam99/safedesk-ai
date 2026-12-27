@@ -1,0 +1,4 @@
+[
+  {"id": "1042", "customer_id": "C101", "status": "shipped", "total": 120.0, "currency": "USD", "items": ["Wireless Mouse"], "created_at": "2026-12-20"},
+  {"id": "1043", "customer_id": "C102", "status": "processing", "total": 250.0, "currency": "USD", "items": ["Keyboard", "USB Hub"], "created_at": "2026-12-24"}
+]

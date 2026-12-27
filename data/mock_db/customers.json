@@ -1,0 +1,4 @@
+[
+  {"id": "C101", "name": "Ali Khan", "email": "ali.khan@example.com", "phone": "+92-300-1111111", "tier": "standard"},
+  {"id": "C102", "name": "Sara Ahmed", "email": "sara.ahmed@example.com", "phone": "+92-300-2222222", "tier": "vip"}
+]

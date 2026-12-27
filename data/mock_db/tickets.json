@@ -1,0 +1,4 @@
+[
+  {"id": "T9001", "order_id": "1042", "customer_id": "C101", "issue": "Late delivery", "status": "open"},
+  {"id": "T9002", "order_id": "1043", "customer_id": "C102", "issue": "Wrong color", "status": "pending"}
+]

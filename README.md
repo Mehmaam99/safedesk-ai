@@ -197,10 +197,11 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 **Goal:** use tools served by external MCP server.
 
 **Build (planned):**
-- `servers/orders_server.py` (MCP server: `find_order`, `find_customer`, `list_tickets`)
-- `src/safedesk/mcp_tools.py` (discover/load MCP tools, graceful fallback)
-- mock DB: `data/mock_db/customers.json`, `orders.json`, `tickets.json`
-- `learn/08_mcp.py` (lesson)
+- `servers/orders_server.py` (FastMCP stdio: `find_order`, `find_customer`, `list_tickets`)
+- `src/safedesk/mcp_tools.py` (`load_mcp`, `mcp_tools`, `mcp_status`, `with_sync`, graceful fallback)
+- `data/mock_db/{customers,orders,tickets}.json`
+- `agent.py` + `fake_model.py` updated with MCP tools/rules; `learn/08_mcp.py`
+- `tests/test_mcp.py`
 
 **Input:**
 - User asks: "Where is order #1042?" / "Customer email for Ali?"
@@ -217,7 +218,9 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 - Order/customer lookup works via MCP tool.
 - Failure of one MCP server does not crash whole app.
 
-**README update:** add MCP setup/run notes.
+**Verified:** `uv run pytest -q` (9 passed), `uv run ruff check .` clean, `uv run python learn/08_mcp.py` -> `status: shipped`.
+
+**MCP note:** `load_mcp()` is cached per process; a down server reports via `mcp_status()` while local tools keep working.
 
 ---
 
