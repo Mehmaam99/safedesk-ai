@@ -189,7 +189,7 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 - Math question triggers `refund_calculator` and answer is exact.
 - Small talk can answer without tool.
 
-**README update:** add tool list, sample questions, phase status.
+**Verified:** `uv run pytest -q`, `uv run ruff check .`, `uv run python learn/03_agent_loop.py` OK.
 
 ---
 

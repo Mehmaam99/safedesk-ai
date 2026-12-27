@@ -83,7 +83,9 @@ Ye wo **tools hain jo AI agent use karega** (alag se development tools se).
 
 **Phase 0 (done):** Python, uv, Git, GitHub Actions CI/CD, ruff, pytest, `.gitignore`, `.env.example`, README, ARCHITECTURE.md, TOOLS.md.
 
-**Phase 1 (baseline, in progress):**
+**Phase 1 (done):** see README.  
+
+**Phase 2 (done):** tools + agent loop + policy docs + tests.
 - `.env.example` → `MODEL=fake` + optional provider keys
 - `pyproject.toml` → declared all stack deps
 - `scripts/check_setup.py` → Python/.env/packages check
