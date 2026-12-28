@@ -61,6 +61,8 @@ Ye wo **tools hain jo AI agent use karega** (alag se development tools se).
 | `orders_server.py` | Local MCP server (`FastMCP`, stdio) jo upar wale tools serve karta hai | Phase 3 | ✅ |
 | **Tavily / fetch / time MCP** | Optional web research + page read + timezone | Phase 3/7 | ⏳ optional |
 | `send_customer_reply` | Risky tool: reply draft/email bhejna (approval zaroori) | Phase 6 | ✅ |
+| `ask_policy_agent` (agent-tool) | Supervisor -> `policy_agent` delegate (`search_policies`, `refund_calculator`) | Phase 7 | ✅ |
+| `ask_orders_agent` (agent-tool) | Supervisor -> `orders_agent` delegate (MCP order/customer/ticket tools) | Phase 7 | ✅ |
 | `remember` | Long-term fact save karna | Phase 5 | ✅ |
 | `recall` | Saved facts dekhna | Phase 5 | ✅ |
 | `forget` | Saved facts delete karna | Phase 5 | ✅ |
@@ -100,6 +102,8 @@ Ye wo **tools hain jo AI agent use karega** (alag se development tools se).
 **Phase 5 (done):** SQLite persistence (`SqliteSaver` + `SqliteStore`), `UserContext`, memory tools (`remember/recall/forget`), auto-memory extraction (`make_memory_writer`).
 
 **Phase 6 (done):** `decisions.py` (rules + chat structured-output decision model), `guardrails.py` (input allow/escalate/block + output leak withhold, fail-closed), `send_customer_reply` + HITL approval (approve/edit/reject), Streamlit approval panel.
+
+**Phase 7 (done):** multi-agent orchestration (`agents.py` supervisor + `policy_agent` + `orders_agent`, agent-as-tool `as_tool()`, context isolation, `context` propagation, `small_harness()` for specialists, supervisor-level guardrails/HITL/memory).
 
 **Rule:** jab bhi naya tool/library/tool-call add karo → is file me row add karo + README status update + commit.
 

@@ -25,6 +25,11 @@ def fake_facts(message: str) -> list[str]:
             if re.match(r"(?i)(i|i'm|my)\b", p.strip()) and "?" not in p]
 
 
+def _delegate_call(question: str, tool_name: str) -> dict[str, Any]:
+    return {"name": tool_name, "args": {"question": question},
+            "id": "call_" + uuid.uuid4().hex[:8]}
+
+
 class FakeModel(BaseChatModel):
     tool_names: list[str] = []
     disable_streaming: bool = True
@@ -44,8 +49,15 @@ class FakeModel(BaseChatModel):
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         last = messages[-1]
         if isinstance(last, ToolMessage):
-            msg = AIMessage(content=f"Here is what I found: {_text(last)[:600]}")
-            return ChatResult(generations=[ChatGeneration(message=msg)])
+            parts = []
+            for m in reversed(messages):
+                if isinstance(m, ToolMessage):
+                    parts.append(_text(m))
+                else:
+                    break
+            combined = "\n".join(reversed(parts))
+            return ChatResult(generations=[ChatGeneration(
+                message=AIMessage(content=f"Here is what I found: {combined[:1500]}"))])
 
         question = next((_text(m) for m in reversed(messages)
                          if m.type == "human"), "")
@@ -56,21 +68,37 @@ class FakeModel(BaseChatModel):
                     "args": {"facts": fake_facts(question)}}]))])
 
         q = question.lower()
-        call: dict[str, Any] | None = None
         cid = "call_" + uuid.uuid4().hex[:8]
+        has_delegates = ("ask_policy_agent" in self.tool_names
+                         or "ask_orders_agent" in self.tool_names)
 
+        if has_delegates and "send_customer_reply" in self.tool_names and re.search(
+            r"\b(send|draft)\b.*\b(reply|message|email)\b|\breply to\b", q
+        ):
+            return ChatResult(generations=[ChatGeneration(
+                message=AIMessage(content="", tool_calls=[self._send_reply_call(question)]))])
+
+        if has_delegates:
+            calls: list[dict[str, Any]] = []
+            wants_policy = bool(re.search(
+                r"policy|refund|shipping|warranty|delivery|window|percent|%|fee", q))
+            wants_orders = bool(re.search(
+                r"order\s*#?\s*\d+|#\d+|\bstatus\b|shipped|tracking|ticket|"
+                r"customer|email|phone", q))
+            if wants_policy and "ask_policy_agent" in self.tool_names:
+                calls.append(_delegate_call(question, "ask_policy_agent"))
+            if wants_orders and "ask_orders_agent" in self.tool_names:
+                calls.append(_delegate_call(question, "ask_orders_agent"))
+            if calls:
+                return ChatResult(generations=[ChatGeneration(
+                    message=AIMessage(content="", tool_calls=calls))])
+
+        call: dict[str, Any] | None = None
         if ("send_customer_reply" in self.tool_names
                 and re.search(r"\b(send|draft)\b.*\b(reply|message|email)\b|\breply to\b", q)):
-            cust = re.search(r"\b(C\d+)\b", question, re.I)
-            subj = re.search(r"subject\s+(.+?)\s+body\s+", question, re.I)
-            body = re.search(r"body\s+(.+)$", question, re.I)
-            call = {"name": "send_customer_reply", "args": {
-                "customer_id": cust.group(1).upper() if cust else "C101",
-                "subject": subj.group(1).strip() if subj else "Support update",
-                "body": body.group(1).strip() if body else "Your request has been reviewed.",
-            }, "id": cid}
+            call = self._send_reply_call(question)
         elif ("refund_calculator" in self.tool_names
-                and re.search(r"\d+.*%|refund.*\d+|\d+.*refund", q)):
+                and re.search(r"\d+(?:\.\d+)?\s*%|\brestocking\b|\bpercent\b", q)):
             amount = re.search(r"[\d.]+", question)
             pct = re.search(r"(\d+(?:\.\d+)?)\s*%", question)
             call = {"name": "refund_calculator",
@@ -91,3 +119,14 @@ class FakeModel(BaseChatModel):
         msg = (AIMessage(content="", tool_calls=[call]) if call
                else AIMessage(content=f"(fake model) You asked: {question[:200]}"))
         return ChatResult(generations=[ChatGeneration(message=msg)])
+
+    @staticmethod
+    def _send_reply_call(question: str) -> dict[str, Any]:
+        cust = re.search(r"\b(C\d+)\b", question, re.I)
+        subj = re.search(r"subject\s+(.+?)\s+body\s+", question, re.I)
+        body = re.search(r"body\s+(.+)$", question, re.I)
+        return {"name": "send_customer_reply", "args": {
+            "customer_id": cust.group(1).upper() if cust else "C101",
+            "subject": subj.group(1).strip() if subj else "Support update",
+            "body": body.group(1).strip() if body else "Your request has been reviewed.",
+        }, "id": "call_" + uuid.uuid4().hex[:8]}

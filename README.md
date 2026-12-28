@@ -15,7 +15,7 @@ It answers from company policies and order data, drafts safe replies, and blocks
 - [x] **Phase 4** — Harness / middleware (limits, retry, PII, policy hook, context trim)
 - [x] **Phase 5** — Memory (short-term + long-term, SQLite)
 - [x] **Phase 6** — Guardrails + human approval
-- [ ] Phase 7 — Multi-agent orchestration
+- [x] **Phase 7** — Multi-agent orchestration
 - [ ] Phase 8 — Tracing + evals
 - [ ] Phase 9 — Deployment (after all stages + CI/CD green)
 
@@ -31,9 +31,9 @@ Docs: `docs/ARCHITECTURE.md` · `docs/TOOLS.md` (what tools/libraries are used a
 | 1 | **Design & Documentation** | ✅ Done — `docs/ARCHITECTURE.md`, `README.md`, `docs/TOOLS.md` |
 | 2 | **Decide Tech Stack** | ✅ Declared in `pyproject.toml`; review/confirm before code |
 | 3 | **Task Distribution** | ✅ Phase-by-phase breakdown in this README (user implements each step) |
-| 4 | **Code Phase by Phase** | ⏳ Next: Phase 7 — Multi-Agent (Phase 6 done) |
+| 4 | **Code Phase by Phase** | ⏳ Next: Phase 8 — Tracing + Evals (Phase 7 done) |
 | 5 | **MCP Connection** | ✅ Done (Phase 3)  —  `orders_server.py` + `mcp_tools.py` |
-| 6 | **Multi-Agent Orchestration** | Phase 7 — supervisor + specialists |
+| 6 | **Multi-Agent Orchestration** | ✅ Done (Phase 7)  —  supervisor + policy/orders specialists |
 | 7 | **Guardrails** | ✅ Done (Phase 6)  —  input/output guards + human approval |
 | 8 | **Evals** | Phase 8 — golden set + pass^k + CI gate |
 | — | **Testing + CI/CD at EVERY stage** | `.github/workflows/ci.yml` + `cd.yml`, `ruff`, `pytest` (always) |
@@ -314,14 +314,16 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 
 ---
 
-### Phase 7 — Multi-Agent Orchestration
+### Phase 7 — Multi-Agent Orchestration (DONE)
 **Goal:** split work across specialist agents.
 
-**Build (planned):**
-- `src/safedesk/agents.py` (supervisor + specialists)
-- `policy_agent`, `orders_agent`, `research_agent`
-- supervisor delegates via agent-tools
-- `learn/07_subagent.py`
+**Built:**
+- `src/safedesk/agents.py` (`specialists()`, `as_tool()` agent-as-tool wrapper, `team()`, `small_harness()`)
+- `policy_agent` (`search_policies`, `refund_calculator`) + `orders_agent` (MCP `find_order`, `find_customer`, `list_tickets`)
+- supervisor delegates via `ask_policy_agent` / `ask_orders_agent`; `send_customer_reply` (HITL) + memory tools stay on supervisor
+- identity propagation (`context=runtime.context`) + fresh message list per specialist (context isolation)
+- `prompts.py` supervisor/specialist prompts; `fake_model.py` multi-tool delegation + multi-ToolMessage synthesis
+- `learn/09_multi_agent.py`, `tests/test_multi_agent.py`
 
 **Input:**
 - Complex query: "What is refund policy for order #1042 and draft reply?"
@@ -336,7 +338,9 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 - Final answer combines policy + order info correctly.
 - User context/permissions still enforced inside specialists.
 
-**README update:** add agent diagram/map and examples.
+**Verified:** `uv run pytest -q` (21 passed), `uv run ruff check .` clean, `uv run python learn/09_multi_agent.py` OK.
+
+**Agent map:** `supervisor` -> `ask_policy_agent` (`policy_agent`: policies + refund math) and `ask_orders_agent` (`orders_agent`: MCP orders/customers/tickets). Supervisor owns guardrails, memory, and `send_customer_reply` HITL approval. Specialists get `small_harness()` and only their final answer returns to supervisor.
 
 ---
 
