@@ -34,6 +34,16 @@ class Settings:
     guard_threshold: float = _float("GUARD_THRESHOLD", 0.5)
     guard_fail_open: bool = _bool("GUARD_FAIL_OPEN", False)
     decision_model: str = os.getenv("DECISION_MODEL", "")
+    backup_model: str = os.getenv("BACKUP_MODEL", "")
+    judge_model: str = os.getenv("JUDGE_MODEL", "")
+    eval_trials: int = _int("EVAL_TRIALS", 3)
+    langfuse_public_key: str = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+    langfuse_secret_key: str = os.getenv("LANGFUSE_SECRET_KEY", "")
+    langfuse_base_url: str = os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
+
+    @property
+    def langfuse_enabled(self) -> bool:
+        return bool(self.langfuse_public_key and self.langfuse_secret_key)
 
 
 settings = Settings()

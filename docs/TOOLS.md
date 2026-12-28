@@ -31,7 +31,7 @@
 |---|---|---|---|
 | **streamlit** | Chat UI (`app.py`) | Phase 1 | ✅ declared |
 | **langchain** | `create_agent`, tools, middleware, structured output | Phase 2 | ✅ declared |
-| **langgraph** | Agent runtime, checkpointer (`SqliteSaver`), state/interrupts | Phase 2/5/6 | ✅ declared |
+| **langgraph** | Agent runtime, checkpointer (`SqliteSaver`), state/interrupts | Phase 2/5/6 | ✅ used |
 | **langchain-core** | Messages (`HumanMessage`, `AIMessage`, `ToolMessage`) | Phase 2 | ✅ via langchain |
 | **langchain-anthropic** | Anthropic provider (optional real model) | Phase 1 | ✅ declared |
 | **langchain-openai** | OpenAI provider + optional Decisions API | Phase 1/6 | ✅ declared |
@@ -40,7 +40,7 @@
 | **mcp** | Local MCP server banane ke liye (`FastMCP`) | Phase 3 | ✅ declared |
 | **python-dotenv** | `.env` load | Phase 1 | ✅ declared |
 | **pydantic** | Structured schemas (`Verdict`, `MemoryUpdate`) | Phase 5/8 | via langchain |
-| **langfuse** (optional) | Cloud tracing + eval scores | Phase 8 | later enable |
+| **langfuse** (optional) | Cloud tracing + eval scores | Phase 8 | optional (set keys to enable) |
 
 > Declared in `pyproject.toml`; actual code me jab phase aayega tab import hoga.
 
@@ -104,6 +104,8 @@ Ye wo **tools hain jo AI agent use karega** (alag se development tools se).
 **Phase 6 (done):** `decisions.py` (rules + chat structured-output decision model), `guardrails.py` (input allow/escalate/block + output leak withhold, fail-closed), `send_customer_reply` + HITL approval (approve/edit/reject), Streamlit approval panel.
 
 **Phase 7 (done):** multi-agent orchestration (`agents.py` supervisor + `policy_agent` + `orders_agent`, agent-as-tool `as_tool()`, context isolation, `context` propagation, `small_harness()` for specialists, supervisor-level guardrails/HITL/memory).
+
+**Phase 8 (done):** `observability.py` (`Trace` middleware + optional Langfuse `traced()`/`flush()`), LLM gateway polish (`models.py` + `gateway_fallbacks()` with `BACKUP_MODEL` + `ModelRetryMiddleware`), `evals.py` (10 golden cases, `pass^k` consistency, safety + HITL evals, CI auto-gate).
 
 **Rule:** jab bhi naya tool/library/tool-call add karo → is file me row add karo + README status update + commit.
 

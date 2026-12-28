@@ -10,7 +10,7 @@ from safedesk.agents import team
 from safedesk.guardrails import guardrails
 from safedesk.memory import MEMORY_TOOLS, make_memory_writer
 from safedesk.middleware import harness
-from safedesk.models import get_model
+from safedesk.models import gateway_fallbacks, get_model
 from safedesk.prompts import SUPERVISOR_PROMPT
 from safedesk.tools import send_customer_reply
 from safedesk.user_context import UserContext
@@ -23,15 +23,17 @@ RISKY_TOOLS = {
 }
 
 
-def build_agent(model=None, checkpointer=None, store=None, classifier=None):
+def build_agent(model=None, checkpointer=None, store=None, classifier=None, trace=None):
     model = model or get_model()
     return create_agent(
         model,
         tools=[*team(model), send_customer_reply, *MEMORY_TOOLS],
         system_prompt=SUPERVISOR_PROMPT,
         middleware=[
+            *([trace] if trace is not None else []),
             *guardrails(classifier),
             HumanInTheLoopMiddleware(interrupt_on=RISKY_TOOLS),
+            *gateway_fallbacks(),
             *harness(model=model),
             make_memory_writer(model),
         ],

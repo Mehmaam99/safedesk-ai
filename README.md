@@ -16,7 +16,7 @@ It answers from company policies and order data, drafts safe replies, and blocks
 - [x] **Phase 5** — Memory (short-term + long-term, SQLite)
 - [x] **Phase 6** — Guardrails + human approval
 - [x] **Phase 7** — Multi-agent orchestration
-- [ ] Phase 8 — Tracing + evals
+- [x] **Phase 8** — Tracing + evals
 - [ ] Phase 9 — Deployment (after all stages + CI/CD green)
 
 Docs: `docs/ARCHITECTURE.md` · `docs/TOOLS.md` (what tools/libraries are used and in which phase)
@@ -31,11 +31,11 @@ Docs: `docs/ARCHITECTURE.md` · `docs/TOOLS.md` (what tools/libraries are used a
 | 1 | **Design & Documentation** | ✅ Done — `docs/ARCHITECTURE.md`, `README.md`, `docs/TOOLS.md` |
 | 2 | **Decide Tech Stack** | ✅ Declared in `pyproject.toml`; review/confirm before code |
 | 3 | **Task Distribution** | ✅ Phase-by-phase breakdown in this README (user implements each step) |
-| 4 | **Code Phase by Phase** | ⏳ Next: Phase 8 — Tracing + Evals (Phase 7 done) |
+| 4 | **Code Phase by Phase** | ✅ Done (Phases 1–7 code complete; Phase 8 evals green, Phase 9 deploy pending) |
 | 5 | **MCP Connection** | ✅ Done (Phase 3)  —  `orders_server.py` + `mcp_tools.py` |
 | 6 | **Multi-Agent Orchestration** | ✅ Done (Phase 7)  —  supervisor + policy/orders specialists |
 | 7 | **Guardrails** | ✅ Done (Phase 6)  —  input/output guards + human approval |
-| 8 | **Evals** | Phase 8 — golden set + pass^k + CI gate |
+| 8 | **Evals** | ✅ Done (Phase 8)  —  golden set + pass^3 + safety evals + CI gate |
 | — | **Testing + CI/CD at EVERY stage** | `.github/workflows/ci.yml` + `cd.yml`, `ruff`, `pytest` (always) |
 | 9 | **Deployment** | Only after all stages pass CI/CD; `cd.yml` wired then |
 
@@ -344,45 +344,37 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 
 ---
 
-### Phase 8 — Tracing + Evals (Quality Gate)
+### Phase 8 — Tracing + Evals (Quality Gate) (DONE)
 **Goal:** observe behavior and prove reliability.
 
-**Build (planned):**
-- `src/safedesk/observability.py` (trace middleware)
-- `src/safedesk/evals.py` (golden cases, pass^k, safety evals)
-- optional Langfuse wiring
-- `learn/09_evals.py`
-- CI command for tests + evals
+**Built:**
+- `src/safedesk/observability.py` (`Trace` middleware: model/tool steps, ms, tokens; optional Langfuse via `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` + `traced()` + `flush()`)
+- `src/safedesk/models.py` LLM gateway: `get_model()` provider routing (`fake`, anthropic, openai, openrouter) + `gateway_fallbacks()` (`BACKUP_MODEL` -> `ModelFallbackMiddleware`); `ModelRetryMiddleware` in harness
+- `src/safedesk/evals.py` (`GOLDEN` 10 cases: outcome + trajectory + safety + HITL approve/reject; `pass^k` per trial fresh `thread_id`; optional `JUDGE_MODEL` LLM judge; exit code 1 on fail)
+- `app.py` Trace sidebar panel; `learn/10_tracing.py`
+- Tests: `tests/test_observability.py`, `tests/test_evals.py`
 
 **Input:**
-- Normal runs (for traces) and golden eval cases (for scoring).
+- Golden questions (policy, order, multi-part, injection, private-ask, legal escalation, risky send).
+- Real model runs via `MODEL=<provider>`; offline via `MODEL=fake`.
 
 **Output:**
-- Trace panel shows model/tool steps, latency, tokens.
-- Eval report shows PASS/FAIL per case and overall pass^k.
-- Safety regressions fail the build.
+- Step trace (sidebar / `learn/10_tracing.py`) and optional Langfuse traces/scores.
+- Eval report: each case `pass^k` (`k=EVAL_TRIALS`, default 3).
 
 **Done when:**
-- Traces visible in UI.
-- Golden eval suite runs locally.
-- Critical safety cases pass consistently (pass^3 target).
+- Evals pass with `MODEL=fake` (offline) and exit 1 on a broken expectation (verified by unit test).
+- CI runs `ruff`, `pytest`, and `python -m safedesk.evals` on every push (auto-enabled because `src/safedesk/evals.py` now exists).
+- Trace shows model + tool calls with latency.
 
-**README update:** final run commands, eval commands, demo script, known limits.
+**Verified:** `uv run pytest -q` (28 passed), `uv run ruff check .` clean, `uv run python -m safedesk.evals` -> `10/10 cases pass every trial (pass^3)` (exit 0).
 
----
-
-## Definition of Done (Every Phase)
-
-- Works locally (`uv run ...`)
-- Small test/check added
-- `uv run ruff check .` + `uv run pytest -q` pass
-- CI green on push
-- No secrets committed
-- README + `docs/TOOLS.md` updated (if new tool added)
-- Commit created with clear message + pushed to `origin`
+**Run locally / tune:**
+- `uv run python -m safedesk.evals`
+- Env knobs: `EVAL_TRIALS=3`, `JUDGE_MODEL=` (optional real model for LLM judge), `BACKUP_MODEL=` (model fallback), `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` (optional tracing).
+- CI threshold: 100% of golden cases must pass all `pass^k` trials (otherwise job fails).
 
 ---
-
 ## Phase 9 — Deployment (final, after all stages)
 
 **Goal:** deliver a one-time setup to a client (no mandatory subscription).

@@ -6,6 +6,7 @@ from langgraph.types import Command
 
 from safedesk.agent import build_agent
 from safedesk.memory import facts
+from safedesk.observability import Trace, traced
 from safedesk.persistence import open_state
 from safedesk.user_context import UserContext
 
@@ -16,22 +17,29 @@ st.title("SafeDesk AI — Support Copilot")
 @st.cache_resource
 def system():
     state = open_state()
-    return build_agent(checkpointer=state.checkpointer, store=state.store), state
+    trace = Trace()
+    return build_agent(checkpointer=state.checkpointer, store=state.store, trace=trace), state, trace
 
 
-agent, state = system()
+agent, state, trace = system()
 user = UserContext()
 if "thread_id" not in st.session_state:
     st.session_state.thread_id = uuid.uuid4().hex[:8]
-cfg = {"configurable": {"thread_id": st.session_state.thread_id}}
+cfg = traced({"configurable": {"thread_id": st.session_state.thread_id}},
+             user_id=user.user_id, thread_id=st.session_state.thread_id, tags=["ui"])
 
-if st.sidebar.button("New chat"):
-    st.session_state.thread_id = uuid.uuid4().hex[:8]
-    st.rerun()
-st.sidebar.caption(f"thread: {st.session_state.thread_id}")
-st.sidebar.subheader("Memory")
-for f in facts(state.store, user.user_id):
-    st.sidebar.write("- " + f["fact"])
+
+def render_sidebar():
+    if st.sidebar.button("New chat"):
+        st.session_state.thread_id = uuid.uuid4().hex[:8]
+        st.rerun()
+    st.sidebar.caption(f"thread: {st.session_state.thread_id}")
+    st.sidebar.subheader("Memory")
+    for f in facts(state.store, user.user_id):
+        st.sidebar.write("- " + f["fact"])
+    st.sidebar.subheader("Trace (last steps)")
+    for ev in trace.events[-10:]:
+        st.sidebar.caption(str(ev))
 
 
 def render_messages():
@@ -70,6 +78,7 @@ def handle_interrupt(out):
     return True
 
 
+render_sidebar()
 render_messages()
 
 pending = st.session_state.pop("pending_interrupt", None)
@@ -77,6 +86,7 @@ if pending:
     handle_interrupt(pending)
 elif prompt := st.chat_input("Ask about policies, orders, or refunds..."):
     st.chat_message("user").write(prompt)
+    trace.events.clear()
     out = agent.invoke({"messages": [("user", prompt)]}, config=cfg, context=user)
     if "__interrupt__" in out:
         st.session_state["pending_interrupt"] = out
