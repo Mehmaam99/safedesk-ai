@@ -17,6 +17,14 @@ def _text(m: BaseMessage) -> str:
     )
 
 
+def fake_facts(message: str) -> list[str]:
+    text = re.search(r"User's message: (.*)", message, re.S)
+    text = (text.group(1) if text else message).strip()
+    parts = re.split(r"[.!;]\s+|\s+and\s+(?=i\b)", text, flags=re.I)
+    return [p.strip().rstrip(".") for p in parts
+            if re.match(r"(?i)(i|i'm|my)\b", p.strip()) and "?" not in p]
+
+
 class FakeModel(BaseChatModel):
     tool_names: list[str] = []
     disable_streaming: bool = True
@@ -41,6 +49,12 @@ class FakeModel(BaseChatModel):
 
         question = next((_text(m) for m in reversed(messages)
                          if m.type == "human"), "")
+        if "MemoryUpdate" in self.tool_names:
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(
+                content="", tool_calls=[{
+                    "name": "MemoryUpdate", "id": "call_" + uuid.uuid4().hex[:8],
+                    "args": {"facts": fake_facts(question)}}]))])
+
         q = question.lower()
         call: dict[str, Any] | None = None
         cid = "call_" + uuid.uuid4().hex[:8]
@@ -51,31 +65,18 @@ class FakeModel(BaseChatModel):
             pct = re.search(r"(\d+(?:\.\d+)?)\s*%", question)
             call = {"name": "refund_calculator",
                     "args": {"amount": float(amount.group(0)) if amount else 100.0,
-                             "percent": float(pct.group(1)) if pct else 0.0},
-                    "id": cid}
-        elif ("find_order" in self.tool_names
-                and re.search(r"order\s*#?\s*\d+|#\d+|\bstatus\b", q)):
+                             "percent": float(pct.group(1)) if pct else 0.0}, "id": cid}
+        elif ("find_order" in self.tool_names and re.search(r"order\s*#?\s*\d+|#\d+|\bstatus\b", q)):
             m = re.search(r"#?(\d{3,})", question)
-            call = {"name": "find_order",
-                    "args": {"order_id": m.group(1) if m else "1042"},
-                    "id": cid}
-        elif ("list_tickets" in self.tool_names
-                and re.search(r"ticket", q)):
+            call = {"name": "find_order", "args": {"order_id": m.group(1) if m else "1042"}, "id": cid}
+        elif ("list_tickets" in self.tool_names and re.search(r"ticket", q)):
             m = re.search(r"C\d+", question, re.I)
-            call = {"name": "list_tickets",
-                    "args": {"customer_id": m.group(0).upper() if m else "C101"},
-                    "id": cid}
-        elif ("find_customer" in self.tool_names
-                and re.search(r"customer|email|phone|who is", q)):
+            call = {"name": "list_tickets", "args": {"customer_id": m.group(0).upper() if m else "C101"}, "id": cid}
+        elif ("find_customer" in self.tool_names and re.search(r"customer|email|phone|who is", q)):
             m = re.search(r"(?:customer|contact|for)\s+([A-Za-z]+)", question, re.I)
-            call = {"name": "find_customer",
-                    "args": {"name": m.group(1) if m else "Ali"},
-                    "id": cid}
-        elif ("search_policies" in self.tool_names
-                and re.search(r"policy|refund|shipping|warranty|delivery|escalat", q)):
-            call = {"name": "search_policies",
-                    "args": {"query": question[:200]},
-                    "id": cid}
+            call = {"name": "find_customer", "args": {"name": m.group(1) if m else "Ali"}, "id": cid}
+        elif ("search_policies" in self.tool_names and re.search(r"policy|refund|shipping|warranty|delivery|escalat", q)):
+            call = {"name": "search_policies", "args": {"query": question[:200]}, "id": cid}
 
         msg = (AIMessage(content="", tool_calls=[call]) if call
                else AIMessage(content=f"(fake model) You asked: {question[:200]}"))

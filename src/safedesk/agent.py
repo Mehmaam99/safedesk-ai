@@ -6,7 +6,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.store.memory import InMemoryStore
 
 from safedesk.mcp_tools import mcp_tools
-from safedesk.memory import MEMORY_TOOLS
+from safedesk.memory import MEMORY_TOOLS, make_memory_writer
 from safedesk.middleware import harness
 from safedesk.models import get_model
 from safedesk.prompts import SYSTEM_PROMPT
@@ -20,7 +20,7 @@ def build_agent(model=None, checkpointer=None, store=None):
         model,
         tools=[search_policies, refund_calculator, *MEMORY_TOOLS, *mcp_tools()],
         system_prompt=SYSTEM_PROMPT,
-        middleware=harness(model=model),
+        middleware=[*harness(model=model), make_memory_writer(model)],
         context_schema=UserContext,
         checkpointer=checkpointer or InMemorySaver(),
         store=store or InMemoryStore(),
