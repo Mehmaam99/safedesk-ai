@@ -227,12 +227,11 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 ### Phase 4 — Harness / Middleware
 **Goal:** make agent reliable and controlled.
 
-**Build (planned):**
-- `src/safedesk/middleware.py`
-- limits, retries, tool error handling, PII redaction
-- policy hook (`@wrap_tool_call`) for blocked domains/unsafe URLs/invalid args
-- context trimming/summarization
-- `learn/04_middleware.py`
+**Built:**
+- `src/safedesk/middleware.py` (`harness()`: PII redaction, model/tool call limits, retry, tool error handling, `guard_tools` hook, context editing, summarization)
+- `src/safedesk/config.py` knobs (`MAX_MODEL_CALLS`, `MAX_TOOL_CALLS`, `SUMMARIZE_AFTER`, `KEEP_MESSAGES`)
+- `src/safedesk/agent.py` wired with `middleware=harness(model=model)`
+- `learn/04_middleware.py`, `tests/test_middleware.py`
 
 **Input:**
 - Any user request (normal or problematic).
@@ -248,7 +247,7 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 - PII redaction works in logs/context (as designed).
 - Policy hook blocks disallowed action.
 
-**README update:** add middleware table and config knobs.
+**Verified:** `uv run pytest -q` (11 passed), `uv run ruff check .` clean, `uv run python learn/04_middleware.py` OK.
 
 ---
 

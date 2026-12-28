@@ -93,6 +93,8 @@ Ye wo **tools hain jo AI agent use karega** (alag se development tools se).
 
 **Phase 3 (done):** local `orders` MCP server (`FastMCP`, stdio), `mcp_tools.py` client with sync adapter + graceful fallback, mock DB JSONs, agent+fake model wired, `learn/08_mcp.py`, tests.
 
+**Phase 4 (done):** harness middleware (PII redaction, model/tool limits, retry, tool error handling, policy hook `guard_tools`, context editing, summarization), config knobs, agent wired.
+
 **Rule:** jab bhi naya tool/library/tool-call add karo → is file me row add karo + README status update + commit.
 
 ---
