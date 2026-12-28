@@ -10,11 +10,11 @@ It answers from company policies and order data, drafts safe replies, and blocks
 - [x] **Phase 0** — Scaffold + architecture docs + Git/CI/CD baseline
 - [x] **Baseline** — `pyproject.toml`, `.env.example`, `src/safedesk/__init__.py`, `scripts/check_setup.py`, `tests/test_baseline.py`, `docs/TOOLS.md`
 - [x] **Phase 1** — Basic chatbot (fake model + Streamlit UI + tests)
-- [ ] Phase 2 — Agent + local tools
-- [ ] Phase 3 — MCP integration
-- [ ] Phase 4 — Harness / middleware
-- [ ] Phase 5 — Memory (short-term + long-term)
-- [ ] Phase 6 — Guardrails + human approval
+- [x] **Phase 2** — Agent + local tools
+- [x] **Phase 3** — MCP integration
+- [x] **Phase 4** — Harness / middleware (limits, retry, PII, policy hook, context trim)
+- [x] **Phase 5** — Memory (short-term + long-term, SQLite)
+- [x] **Phase 6** — Guardrails + human approval
 - [ ] Phase 7 — Multi-agent orchestration
 - [ ] Phase 8 — Tracing + evals
 - [ ] Phase 9 — Deployment (after all stages + CI/CD green)
@@ -31,10 +31,10 @@ Docs: `docs/ARCHITECTURE.md` · `docs/TOOLS.md` (what tools/libraries are used a
 | 1 | **Design & Documentation** | ✅ Done — `docs/ARCHITECTURE.md`, `README.md`, `docs/TOOLS.md` |
 | 2 | **Decide Tech Stack** | ✅ Declared in `pyproject.toml`; review/confirm before code |
 | 3 | **Task Distribution** | ✅ Phase-by-phase breakdown in this README (user implements each step) |
-| 4 | **Code Phase by Phase** | ⏳ Next: Phase 2 — Tools + Agent (Phase 1 done) |
-| 5 | **MCP Connection** | Phase 3 — `orders_server.py` + `mcp_tools.py` |
+| 4 | **Code Phase by Phase** | ⏳ Next: Phase 7 — Multi-Agent (Phase 6 done) |
+| 5 | **MCP Connection** | ✅ Done (Phase 3)  —  `orders_server.py` + `mcp_tools.py` |
 | 6 | **Multi-Agent Orchestration** | Phase 7 — supervisor + specialists |
-| 7 | **Guardrails** | Phase 6 — input/output/tool guards + approval |
+| 7 | **Guardrails** | ✅ Done (Phase 6)  —  input/output guards + human approval |
 | 8 | **Evals** | Phase 8 — golden set + pass^k + CI gate |
 | — | **Testing + CI/CD at EVERY stage** | `.github/workflows/ci.yml` + `cd.yml`, `ruff`, `pytest` (always) |
 | 9 | **Deployment** | Only after all stages pass CI/CD; `cd.yml` wired then |
@@ -224,7 +224,7 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 
 ---
 
-### Phase 4 — Harness / Middleware
+### Phase 4 — Harness / Middleware (DONE)
 **Goal:** make agent reliable and controlled.
 
 **Built:**
@@ -251,7 +251,7 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 
 ---
 
-### Phase 5 — Memory (Short-term + Long-term)
+### Phase 5 — Memory (Short-term + Long-term) (DONE)
 **Goal:** persist chats and remember useful user facts.
 
 **Built:**
@@ -282,15 +282,16 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 
 ---
 
-### Phase 6 — Guardrails + Human Approval
+### Phase 6 — Guardrails + Human Approval (DONE)
 **Goal:** make system safe for real support use.
 
-**Build (planned):**
-- `src/safedesk/guardrails.py` (input/output guards)
-- `src/safedesk/decisions.py` (rules/LLM decision model)
-- `send_customer_reply` risky tool + approval interrupt
-- policy tests for injection/leak/approval bypass
-- `learn/06_approval.py`
+**Built:**
+- `src/safedesk/decisions.py` (`INPUT_QUESTION` Choice allow/escalate/block, `LEAK_QUESTION` Noul, `RuleDecisionModel` offline + `ChatDecisionModel` structured-output)
+- `src/safedesk/guardrails.py` (`InputGuard` `before_agent` jump-to-end, `OutputGuard` `after_model` RemoveMessage+withhold, fail-closed by default)
+- `send_customer_reply` risky tool + `HumanInTheLoopMiddleware` (`approve/edit/reject`, `Command(resume=...)`)
+- `app.py` approval panel (Approve / Edit / Reject with body edit box)
+- `learn/06_guardrails.py`, `learn/07_hitl.py`, `tests/test_guardrails.py`, `tests/test_hitl.py`
+- Config knobs: `GUARD_THRESHOLD` (0.5), `GUARD_FAIL_OPEN` (false), `DECISION_MODEL`
 
 **Input:**
 - Normal request, prompt injection, data-leak attempt, or risky send-email action.
@@ -307,7 +308,9 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 - `send_customer_reply` cannot execute without approval.
 - Guardrail failures follow fail-closed policy (for critical checks).
 
-**README update:** add guardrail table, approval flow, safety notes.
+**Verified:** `uv run pytest -q` (all pass), `uv run ruff check .` clean, `learn/06_guardrails.py` & `learn/07_hitl.py` OK, Streamlit approval UI verified.
+
+**Guardrail summary:** input `allow / escalate / block` (injection, secrets/private ask -> block; legal/harassment/safety -> escalate); output leak `p >= GUARD_THRESHOLD` -> withheld (`RemoveMessage`); classifier failure -> fail-closed (`block` / `withheld`) unless `GUARD_FAIL_OPEN=true`; risky `send_customer_reply` always pauses for human decision via `interrupt`.
 
 ---
 

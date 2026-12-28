@@ -2,6 +2,7 @@
 import uuid
 
 import streamlit as st
+from langgraph.types import Command
 
 from safedesk.agent import build_agent
 from safedesk.memory import facts
@@ -32,12 +33,52 @@ st.sidebar.subheader("Memory")
 for f in facts(state.store, user.user_id):
     st.sidebar.write("- " + f["fact"])
 
-messages = agent.get_state(cfg).values.get("messages", [])
-for msg in messages:
-    if msg.type in ("human", "ai") and msg.content:
-        st.chat_message("user" if msg.type == "human" else "assistant").write(msg.content)
 
-if prompt := st.chat_input("Ask about policies, orders, or refunds..."):
+def render_messages():
+    messages = agent.get_state(cfg).values.get("messages", [])
+    for msg in messages:
+        if msg.type in ("human", "ai") and msg.content:
+            st.chat_message("user" if msg.type == "human" else "assistant").write(msg.content)
+
+
+def handle_interrupt(out):
+    interrupts = out.get("__interrupt__", [])
+    if not interrupts:
+        return False
+    req = interrupts[0].value
+    action = req["action_requests"][0]
+    st.warning("Approval required before risky action")
+    st.json(action)
+    decision = st.radio("Decision", ["approve", "edit", "reject"], key="decision")
+    edited_body = st.text_area(
+        "Edited body (only for edit)",
+        value=str(action["args"].get("body", "")),
+        key="edited_body",
+    )
+    if st.button("Submit decision"):
+        if decision == "edit":
+            edited = {"name": action["name"], "args": {**action["args"], "body": edited_body}}
+            payload = {"decisions": [{"type": "edit", "edited_action": edited}]}
+        elif decision == "reject":
+            payload = {"decisions": [{"type": "reject", "message": "Rejected by human reviewer."}]}
+        else:
+            payload = {"decisions": [{"type": "approve"}]}
+        out2 = agent.invoke(Command(resume=payload), config=cfg, context=user)
+        if "__interrupt__" in out2:
+            st.session_state["pending_interrupt"] = out2
+        st.rerun()
+    return True
+
+
+render_messages()
+
+pending = st.session_state.pop("pending_interrupt", None)
+if pending:
+    handle_interrupt(pending)
+elif prompt := st.chat_input("Ask about policies, orders, or refunds..."):
     st.chat_message("user").write(prompt)
     out = agent.invoke({"messages": [("user", prompt)]}, config=cfg, context=user)
+    if "__interrupt__" in out:
+        st.session_state["pending_interrupt"] = out
+        st.rerun()
     st.chat_message("assistant").write(out["messages"][-1].content)

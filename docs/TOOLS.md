@@ -52,18 +52,18 @@ Ye wo **tools hain jo AI agent use karega** (alag se development tools se).
 
 | Tool / Server | Kya karta hai | Phase | Status |
 |---|---|---|---|
-| **FakeModel** | Offline test double (`MODEL=fake`) — no API key | Phase 1 | ⏳ next |
-| `search_policies` | `data/policies/*.md` se refund/shipping/warranty/SOP sections dhoondta hai | Phase 2 | ⏳ planned |
-| `refund_calculator` | Refund/discount ka exact math (AST safe arithmetic) | Phase 2 | ⏳ planned |
-| `find_order` (MCP) | Order status/details lookup | Phase 3 | ⏳ planned |
-| `find_customer` (MCP) | Customer lookup | Phase 3 | ⏳ planned |
-| `list_tickets` (MCP) | Ticket history | Phase 3 | ⏳ planned |
-| `orders_server.py` | Local MCP server (`FastMCP`, stdio) jo upar wale tools serve karta hai | Phase 3 | ⏳ planned |
+| **FakeModel** | Offline test double (`MODEL=fake`) — no API key | Phase 1 | ✅ |
+| `search_policies` | `data/policies/*.md` se refund/shipping/warranty/SOP sections dhoondta hai | Phase 2 | ✅ |
+| `refund_calculator` | Refund/discount ka exact math (after fee deduction) | Phase 2 | ✅ |
+| `find_order` (MCP) | Order status/details lookup | Phase 3 | ✅ |
+| `find_customer` (MCP) | Customer lookup | Phase 3 | ✅ |
+| `list_tickets` (MCP) | Ticket history | Phase 3 | ✅ |
+| `orders_server.py` | Local MCP server (`FastMCP`, stdio) jo upar wale tools serve karta hai | Phase 3 | ✅ |
 | **Tavily / fetch / time MCP** | Optional web research + page read + timezone | Phase 3/7 | ⏳ optional |
-| `send_customer_reply` | Risky tool: reply draft/email bhejna (approval zaroori) | Phase 6 | ⏳ planned |
-| `remember` | Long-term fact save karna | Phase 5 | ⏳ planned |
-| `recall` | Saved facts dekhna | Phase 5 | ⏳ planned |
-| `forget` | Saved facts delete karna | Phase 5 | ⏳ planned |
+| `send_customer_reply` | Risky tool: reply draft/email bhejna (approval zaroori) | Phase 6 | ✅ |
+| `remember` | Long-term fact save karna | Phase 5 | ✅ |
+| `recall` | Saved facts dekhna | Phase 5 | ✅ |
+| `forget` | Saved facts delete karna | Phase 5 | ✅ |
 
 ---
 
@@ -71,10 +71,12 @@ Ye wo **tools hain jo AI agent use karega** (alag se development tools se).
 
 | Item | Kya | Phase | Status |
 |---|---|---|---|
-| `data/policies/*.md` | Refund, shipping, warranty, escalation, tone docs | Phase 2 | ⏳ planned |
-| `data/mock_db/*.json` | Mock customers/orders/tickets | Phase 3 | ⏳ planned |
-| `data/state.sqlite` | Short-term chat checkpointer (`SqliteSaver`) | Phase 5 | ⏳ planned |
-| `data/state-memory.sqlite` | Long-term user facts store (`SqliteStore`) | Phase 5 | ⏳ planned |
+| `data/policies/*.md` | Refund, shipping, warranty, escalation, tone docs | Phase 2 | ✅ |
+| `data/mock_db/*.json` | Mock customers/orders/tickets | Phase 3 | ✅ |
+| `data/state.sqlite` | Short-term chat checkpointer (`SqliteSaver`) | Phase 5 | ✅ |
+| `data/state-memory.sqlite` | Long-term user facts store (`SqliteStore`) | Phase 5 | ✅ |
+| `langchain_core.decisions` (`Choice`, `Noul`, `BaseDecisionModel`) | Typed guard decisions (label + probabilities) | Phase 6 | ✅ via langchain-core |
+| `HumanInTheLoopMiddleware` | Risky tool par `interrupt` -> approve/edit/reject | Phase 6 | ✅ via langchain |
 | **Langfuse** | Optional external trace/eval score store | Phase 8 | ⏳ optional |
 
 ---
@@ -94,6 +96,10 @@ Ye wo **tools hain jo AI agent use karega** (alag se development tools se).
 **Phase 3 (done):** local `orders` MCP server (`FastMCP`, stdio), `mcp_tools.py` client with sync adapter + graceful fallback, mock DB JSONs, agent+fake model wired, `learn/08_mcp.py`, tests.
 
 **Phase 4 (done):** harness middleware (PII redaction, model/tool limits, retry, tool error handling, policy hook `guard_tools`, context editing, summarization), config knobs, agent wired.
+
+**Phase 5 (done):** SQLite persistence (`SqliteSaver` + `SqliteStore`), `UserContext`, memory tools (`remember/recall/forget`), auto-memory extraction (`make_memory_writer`).
+
+**Phase 6 (done):** `decisions.py` (rules + chat structured-output decision model), `guardrails.py` (input allow/escalate/block + output leak withhold, fail-closed), `send_customer_reply` + HITL approval (approve/edit/reject), Streamlit approval panel.
 
 **Rule:** jab bhi naya tool/library/tool-call add karo → is file me row add karo + README status update + commit.
 

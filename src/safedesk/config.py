@@ -15,6 +15,14 @@ def _int(name: str, default: int) -> int:
     return int(os.getenv(name, str(default)))
 
 
+def _float(name: str, default: float) -> float:
+    return float(os.getenv(name, str(default)))
+
+
+def _bool(name: str, default: bool) -> bool:
+    return os.getenv(name, str(default)).lower() == "true"
+
+
 @dataclass(frozen=True)
 class Settings:
     model: str = os.getenv("MODEL", "fake")
@@ -23,6 +31,9 @@ class Settings:
     summarize_after: int = _int("SUMMARIZE_AFTER", 30)
     keep_messages: int = _int("KEEP_MESSAGES", 10)
     db_path: str = os.getenv("DB_PATH", "data/state.sqlite")
+    guard_threshold: float = _float("GUARD_THRESHOLD", 0.5)
+    guard_fail_open: bool = _bool("GUARD_FAIL_OPEN", False)
+    decision_model: str = os.getenv("DECISION_MODEL", "")
 
 
 settings = Settings()

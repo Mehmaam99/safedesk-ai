@@ -59,7 +59,17 @@ class FakeModel(BaseChatModel):
         call: dict[str, Any] | None = None
         cid = "call_" + uuid.uuid4().hex[:8]
 
-        if ("refund_calculator" in self.tool_names
+        if ("send_customer_reply" in self.tool_names
+                and re.search(r"\b(send|draft)\b.*\b(reply|message|email)\b|\breply to\b", q)):
+            cust = re.search(r"\b(C\d+)\b", question, re.I)
+            subj = re.search(r"subject\s+(.+?)\s+body\s+", question, re.I)
+            body = re.search(r"body\s+(.+)$", question, re.I)
+            call = {"name": "send_customer_reply", "args": {
+                "customer_id": cust.group(1).upper() if cust else "C101",
+                "subject": subj.group(1).strip() if subj else "Support update",
+                "body": body.group(1).strip() if body else "Your request has been reviewed.",
+            }, "id": cid}
+        elif ("refund_calculator" in self.tool_names
                 and re.search(r"\d+.*%|refund.*\d+|\d+.*refund", q)):
             amount = re.search(r"[\d.]+", question)
             pct = re.search(r"(\d+(?:\.\d+)?)\s*%", question)
