@@ -22,6 +22,7 @@ class Settings:
     max_tool_calls: int = _int("MAX_TOOL_CALLS", 6)
     summarize_after: int = _int("SUMMARIZE_AFTER", 30)
     keep_messages: int = _int("KEEP_MESSAGES", 10)
+    db_path: str = os.getenv("DB_PATH", "data/state.sqlite")
 
 
 settings = Settings()

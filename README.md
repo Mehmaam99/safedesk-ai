@@ -254,12 +254,13 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 ### Phase 5 — Memory (Short-term + Long-term)
 **Goal:** persist chats and remember useful user facts.
 
-**Build (planned):**
-- `src/safedesk/persistence.py` (SQLite checkpointer + store)
-- `src/safedesk/memory.py` (remember/recall/forget, fact extraction)
-- update `agent.py` to pass checkpointer/store
-- update `app.py` for threads/new chat/memory panel
-- `learn/05_memory.py`
+**Built:**
+- `src/safedesk/persistence.py` (`SqliteSaver` checkpointer + `SqliteStore` memory)
+- `src/safedesk/memory.py` (`remember/recall/forget`, facts store, thread helpers)
+- `src/safedesk/user_context.py`, `config.py` `DB_PATH`
+- `agent.py` wired with `checkpointer/store/context_schema` + `MEMORY_TOOLS`; `run.py` passes thread/user context
+- `app.py` shows thread history from checkpointer + sidebar memory + new chat
+- `learn/05_memory.py`, `tests/test_memory.py`
 
 **Input:**
 - User chats in a thread (`thread_id`).
@@ -275,7 +276,9 @@ git commit -m "Phase 0: scaffold, architecture and CI/CD baseline"
 - New thread is fresh but long-term user facts can still be recalled.
 - User can see and delete saved facts.
 
-**README update:** add DB paths, memory behavior, reset instructions.
+**Verified:** `uv run pytest -q` (12 passed), `uv run ruff check .` clean, `uv run streamlit run app.py` OK (thread + memory panel).
+
+**DB:** `data/state.sqlite` (threads), `data/state-memory.sqlite` (facts). Reset by deleting them.
 
 ---
 
