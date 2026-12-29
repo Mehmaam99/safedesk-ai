@@ -93,10 +93,19 @@ def build_gateway_chat_model(
     max_retries: int = 1,
 ) -> ChatOpenAI:
     """ChatOpenAI client pointed at the local LiteLLM Proxy OpenAI-compatible API."""
+    # Newer openai SDKs reject an empty api_key even for a localhost gateway
+    # (CI has no .env / LITELLM_MASTER_KEY). Use a non-secret placeholder only as
+    # last resort; a real configured key always takes precedence.
+    resolved_key = (
+        api_key
+        or settings.litellm_api_key
+        or settings.litellm_master_key
+        or "local-litellm-proxy-no-key"
+    )
     return ChatOpenAI(
         model=litellm_model_alias(groq_model),
         base_url=base_url or settings.litellm_base_url,
-        api_key=api_key or settings.litellm_api_key or settings.litellm_master_key,
+        api_key=resolved_key,
         timeout=timeout,
         max_retries=max_retries,
     )

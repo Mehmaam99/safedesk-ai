@@ -93,6 +93,19 @@ def test_build_gateway_chat_model():
     assert str(m.openai_api_base).rstrip("/") == "http://127.0.0.1:4123/v1"
 
 
+def test_build_gateway_chat_model_without_master_key_ci(monkeypatch):
+    """CI has no .env/LITELLM_MASTER_KEY; newer openai SDK rejects empty api_key."""
+    monkeypatch.setattr(
+        gateway,
+        "settings",
+        dataclasses.replace(settings, litellm_api_key="", litellm_master_key=""),
+    )
+    m = gateway.build_gateway_chat_model("groq:openai/gpt-oss-20b")
+    assert isinstance(m, ChatOpenAI)
+    assert m.model_name == "primary"
+    assert m.openai_api_key and m.openai_api_key != ""
+
+
 def test_get_model_fake_always_bypasses_gateway(monkeypatch):
     def boom(*args, **kwargs):
         raise AssertionError("fake must never touch the gateway")
