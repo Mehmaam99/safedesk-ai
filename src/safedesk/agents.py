@@ -22,8 +22,9 @@ def small_harness():
     return [
         ModelCallLimitMiddleware(run_limit=5),
         ModelRetryMiddleware(max_retries=2),
-        ToolRetryMiddleware(max_retries=1, retry_on=(ConnectionError, TimeoutError)),
         ToolErrorMiddleware(tool_error_message),
+        ToolRetryMiddleware(max_retries=1, retry_on=(ConnectionError, TimeoutError),
+                            on_failure="error"),
         guard_tools,
     ]
 

@@ -58,10 +58,12 @@ def harness(cfg=None, model=None):
         PIIMiddleware("credit_card", strategy="redact"),
         ModelCallLimitMiddleware(run_limit=cfg.max_model_calls),
         ToolCallLimitMiddleware(run_limit=cfg.max_tool_calls),
-        ModelRetryMiddleware(max_retries=2, initial_delay=0.2),
+        # Groq free tier can hit 429 RPM; back off enough for "try again in ~6s".
+        ModelRetryMiddleware(max_retries=4, initial_delay=2.0, backoff_factor=2.0,
+                             max_delay=20.0),
+        ToolErrorMiddleware(tool_error_message),
         ToolRetryMiddleware(max_retries=2, initial_delay=0.2, retry_on=TRANSIENT,
                             on_failure="error"),
-        ToolErrorMiddleware(tool_error_message),
         guard_tools,
         ContextEditingMiddleware(edits=[ClearToolUsesEdit(trigger=20_000, keep=3)]),
     ]

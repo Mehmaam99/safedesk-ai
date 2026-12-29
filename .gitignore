@@ -32,6 +32,7 @@ data/*-memory.sqlite
 *.db
 *.sqlite
 *.sqlite3
+data/state.sqlite-*
 
 # Streamlit
 .streamlit/secrets.toml

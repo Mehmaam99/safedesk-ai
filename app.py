@@ -10,8 +10,8 @@ from safedesk.observability import Trace, traced
 from safedesk.persistence import open_state
 from safedesk.user_context import UserContext
 
-st.set_page_config(page_title="SafeDesk AI", page_icon="💬")
-st.title("SafeDesk AI — Support Copilot")
+st.set_page_config(page_title="SafeDesk AI")
+st.title("SafeDesk AI - Support Copilot")
 
 
 @st.cache_resource
@@ -74,6 +74,8 @@ def handle_interrupt(out):
         out2 = agent.invoke(Command(resume=payload), config=cfg, context=user)
         if "__interrupt__" in out2:
             st.session_state["pending_interrupt"] = out2
+        else:
+            st.session_state.pop("pending_interrupt", None)
         st.rerun()
     return True
 
@@ -81,9 +83,9 @@ def handle_interrupt(out):
 render_sidebar()
 render_messages()
 
-pending = st.session_state.pop("pending_interrupt", None)
-if pending:
-    handle_interrupt(pending)
+pending = st.session_state.get("pending_interrupt")
+if pending and handle_interrupt(pending):
+    st.stop()
 elif prompt := st.chat_input("Ask about policies, orders, or refunds..."):
     st.chat_message("user").write(prompt)
     trace.events.clear()
