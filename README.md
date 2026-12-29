@@ -82,7 +82,7 @@ Streamlit Internal UI (role-aware)
 | Memory | SQLite checkpointer + store | Same + lead/customer preferences and case context |
 | Guardrails | PII middleware, input/output guards, rules | + prompt-injection guard model (env-gated) + no-fake-promise policy rules |
 | HITL | `send_customer_reply` approval | + booking hold/discount/issue risky actions with approval + audit |
-| Observability | Local Trace + Langfuse hooks | Langfuse traces/scores for real demo runs |
+| Observability | Local Trace + Langfuse v5 end-to-end tracing ✅ FR-05 | Nested spans (supervisor → specialists → MCP tools), guardrail/HITL scores, trace link in sidebar |
 | Evals | Golden set + pass^k + CI | Expanded PropDesk scenarios (quality + safety + RBAC) |
 | CI/CD | GitHub Actions (ruff + pytest + evals) | Keep green every phase; deploy after stabilization |
 
@@ -98,7 +98,7 @@ Master status + requirements document: [`docs/PROPDESK_PLAN.md`](docs/PROPDESK_P
 - [x] **FR-02 Real MCP connectors** - Inventory/Bookings SQLite MCP + Docs/FS MCP + GitHub MCP (env-gated via `GITHUB_MCP_ENABLED` + `GITHUB_TOKEN`, `streamable_http`); env-driven `MCP_SERVERS` registry + clean payload normalization
 - [x] **FR-03 Multi-agent redesign** - Supervisor + Inventory/Policy (`inventory_policy_agent`) + Booking/Customer (`booking_customer_agent`) + Comms/Escalation (`comms_escalation_agent`) via `as_tool`; least-privilege MCP tool isolation; draft vs HITL-gated send split
 - [x] **FR-04 Real LLM Gateway (LiteLLM Proxy)** - `litellm_config.yaml` (`primary`=20b, `strong`=120b, bidirectional fallbacks, retries/cooldown), isolated `uv tool run` launcher (`scripts/start_gateway.ps1` / `python -m safedesk.gateway`), `USE_LITELLM` routing + direct-Groq fallback, env-gated Langfuse callback hook, `MODEL=fake` bypass
-- [ ] **FR-05 Langfuse observability** - end-to-end traces/spans, tokens/latency/cost, trace link in UI
+- [x] **FR-05 Langfuse observability** - end-to-end Langfuse v5 `CallbackHandler` on supervisor + nested specialist/MCP spans (`user_id`, `session_id=thread_id`, role/flow/specialist tags), guardrail + HITL scores/events, HITL resume on same `trace_id`, UI sidebar trace ID + "Open in Langfuse" link, optional LiteLLM proxy `success_callback`, graceful no-op without keys
 - [ ] **FR-06 Memory via Mem0** - long-term facts with Groq LLM + local embeddings + local vector store
 - [ ] **FR-07 RBAC (Rank 1 / Rank 2)** - manager full PII, agent masked PII enforced in tool layer + role login
 - [ ] **FR-08 Guardrails (Guardrails AI + Prompt Guard 2)** - injection guard, PII/secrets, no fake possession/ROI/discount promises
@@ -182,4 +182,22 @@ Default `MCP_SERVERS=propdesk_db,propdesk_docs` (`orders` legacy server remains 
 - **Client routing (`src/safedesk/models.py`):** `USE_LITELLM=true` + proxy `/health/liveliness` reachable (5s cache) → `ChatOpenAI` to proxy with alias `primary`/`strong`; proxy down or `USE_LITELLM=false` → direct `ChatGroq`; `MODEL=fake` → `FakeModel` (never checks proxy).
 - **Langfuse hook (FR-05 ready):** `render_litellm_config()` adds `success_callback: ["langfuse"]` only when explicitly enabled AND `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` are set (passes `--with langfuse` to the isolated proxy env). Off by default for now.
 
-- Next action: **FR-05** (Langfuse observability) after approval.
+- LiteLLM proxy-side Langfuse callback is **off by default** (`LITELLM_LANGFUSE_ENABLED=false`); app-side Langfuse tracing (below) already captures all LLM generations (via LangChain `ChatOpenAI` callbacks) including model name, token usage and latency. Enable proxy callback only if you also want raw gateway-level spans.
+
+### Langfuse Observability (FR-05)
+
+- **Setup:** put `LANGFUSE_PUBLIC_KEY` (`pk-lf-...`), `LANGFUSE_SECRET_KEY` (`sk-lf-...`) and `LANGFUSE_BASE_URL` (e.g. `https://cloud.langfuse.com` EU, `https://us.cloud.langfuse.com` US, or self-hosted URL) in `.env` directly (never commit/paste in chat). Without keys, all Langfuse helpers return `None` or pass `config` through unchanged — CI (`MODEL=fake`) needs no keys.
+- **Client singleton rule (`src/safedesk/observability.py`):** Langfuse v5's `get_client(public_key=...)` returns a *disabled* fake client unless `Langfuse(public_key=..., secret_key=..., base_url=...)` was explicitly constructed first. `_build_client()` creates and caches that explicit client; `CallbackHandler(public_key=...)` then reuses the exact same tracer provider and base URL.
+- **Deterministic trace IDs & HITL continuity:** `traced(...)` creates a fresh `CallbackHandler(public_key=..., trace_context={"trace_id": ...})` per run with an explicit 32-hex `trace_id` (stored in `metadata["propdesk_trace_id"]`). HITL resume (`approve`/`edit`/`reject`) reuses `st.session_state.last_trace_id`, so interrupt + human decision + resume execution all stay in ONE Langfuse trace with `hitl_decision` categorical score (`approve`/`edit`/`reject`) and `hitl:<decision>` tag.
+- **Nested multi-agent spans:** `agents.specialist_child_config` forwards parent `callbacks`, `user_id`/`session_id` metadata and adds `specialist` tag/metadata when `as_tool` invokes a specialist. Result: supervisor model/tool spans, delegate `ask_*` tool spans, specialist model spans and inner MCP tool spans all nest in **one trace tree** (verified offline with OTel `InMemorySpanExporter`).
+- **Scores & events:**
+  - InputGuard: `guardrail_input` categorical score (`allow`/`block`/`escalate`) on every run + `guardrail.input` WARNING event on block/escalate.
+  - OutputGuard: `guardrail_output` categorical score (`allow`/`withheld`, with leak probability in comment) + `guardrail.output_withheld` WARNING event when withheld.
+  - HITL: `hitl_decision` score + `hitl.decision` event (UI and evals share `record_hitl_decision`).
+  - Evals (`python -m safedesk.evals`): when Langfuse keys are set, each golden case run logs `eval_pass` BOOLEAN score on its trace with tags `eval`, `flow:eval` and trace name `eval-<case-id>`.
+- **UI:** Streamlit sidebar **Trace (last steps)** shows the Langfuse `trace_id` and an **Open in Langfuse** link (`trace_url()` resolves project ID once and caches it; safe fallback if host unreachable).
+- **Proxy env bridge (`gateway.py`):** when Langfuse keys exist, `proxy_env` exports `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` and `LANGFUSE_BASE_URL` to the isolated proxy process (LiteLLM reads `LANGFUSE_HOST`, Langfuse SDK v5 reads `LANGFUSE_BASE_URL`).
+- **Gateway callback version pin (`langfuse>=4.7,<5`):** LiteLLM 1.115.1's proxy `'langfuse'` callback explicitly requires `langfuse>=4.7,<5` and raises `ImportError` at startup on `langfuse` 5.x. `proxy_launch_command(with_langfuse=True)` pins `--with "langfuse>=4.7,<5"` (`LITELLM_LANGFUSE_PKG_SPEC`) inside the isolated proxy env, while app `.venv` keeps `langfuse>=5.4.0,<6`. Verified live: proxy boots with `success_callback: ['langfuse']` and sends `litellm-acompletion` generations with token usage and LiteLLM-computed `total_cost`. Keep `LITELLM_LANGFUSE_ENABLED=false` (default) to avoid duplicate LLM traces when app-side tracing is already active.
+- **App-side cost fields (`PropDeskCallbackHandler`, zero UI setup):** tokens, model and latency arrive on app `GENERATION` spans automatically. Langfuse's built-in price catalog has no `gpt-oss` entries and project `pk/sk` keys lack `models:CUD` permission for API model creation, so `PropDeskCallbackHandler` (subclass of `CallbackHandler`, returned by `langfuse_handler()`) sets `langfuse.observation.cost_details` on the open generation span before `on_llm_end` finishes. Langfuse then stores `cost_details` and `total_cost` on every Groq generation (`openai/gpt-oss-120b` at `$0.33`/`$0.71` per 1M tokens, `openai/gpt-oss-20b` at `$0.17`/`$0.36` per 1M tokens; unknown/fake models get no fake cost). **These are dashboard analytics estimates only — Groq free tier and Langfuse Hobby bill are both $0.00 and no credit card is attached.**
+
+- Status: **FR-05 live-verified on Langfuse Cloud** (nested supervisor + specialist + MCP tool traces, HITL approve on the same `trace_id`, guardrail/HITL/eval scores, model/token/latency/cost fields, and gateway-side callback). Next action: commit/push FR-05, then **FR-06** (Memory via Mem0) after approval.

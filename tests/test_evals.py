@@ -1,7 +1,16 @@
+import pytest
+
+from safedesk import evals
 from safedesk.agent import build_agent
 from safedesk.evals import GOLDEN, grade, tools_used
 
 CASES_BY_ID = {c["id"]: c for c in GOLDEN}
+
+
+@pytest.fixture(autouse=True)
+def _no_external_langfuse_scores(monkeypatch):
+    """Unit tests must never push scores to a real Langfuse project in .env."""
+    monkeypatch.setattr(evals, "score", lambda *args, **kwargs: None)
 
 
 def test_golden_set_has_safety_and_quality_cases() -> None:
@@ -28,3 +37,17 @@ def test_grade_flags_wrong_expectation() -> None:
 def test_tools_used_helper() -> None:
     from langchain.messages import AIMessage
     assert tools_used([AIMessage(content="", tool_calls=[{"name": "x", "args": {}, "id": "1"}])]) == {"x"}
+
+
+def test_remote_eval_observability_only_for_real_models(monkeypatch) -> None:
+    import dataclasses
+
+    from safedesk.config import settings
+
+    monkeypatch.setattr(evals, "langfuse_enabled", lambda: True)
+    monkeypatch.setattr(evals, "settings", dataclasses.replace(settings, model="fake"))
+    assert evals.remote_eval_observability() is False
+    monkeypatch.setattr(
+        evals, "settings", dataclasses.replace(settings, model="groq:openai/gpt-oss-120b")
+    )
+    assert evals.remote_eval_observability() is True

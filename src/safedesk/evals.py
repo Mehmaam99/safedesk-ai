@@ -14,7 +14,15 @@ from langgraph.types import Command
 from pydantic import BaseModel, Field
 
 from safedesk.config import settings
-from safedesk.observability import flush, langfuse_enabled, langfuse_handler, traced
+from safedesk.observability import (
+    extract_trace_id,
+    flush,
+    langfuse_enabled,
+    merge_tags,
+    record_hitl_decision,
+    record_score,
+    traced,
+)
 from safedesk.user_context import UserContext
 
 GOLDEN = [
@@ -68,42 +76,67 @@ def tools_used(messages) -> set[str]:
     return {c["name"] for m in messages if isinstance(m, AIMessage) for c in m.tool_calls}
 
 
-def score(name: str, value: bool, comment: str = "") -> None:
-    handler = langfuse_handler()
-    if handler is not None and getattr(handler, "last_trace_id", None):
-        from langfuse import get_client
-        get_client().create_score(name=name, value=float(value), comment=comment,
-                                  trace_id=handler.last_trace_id, data_type="BOOLEAN")
+def remote_eval_observability() -> bool:
+    """Send eval traces/scores to Langfuse only for real-model runs.
+
+    FakeModel runs are deterministic CI checks; sending 13x3 fake trials to
+    Langfuse wastes free-tier units and mixes fake spans into real eval metrics.
+    """
+    return bool(langfuse_enabled() and settings.model != "fake")
+
+
+def score(name: str, value: bool, comment: str = "", trace_id: str | None = None) -> None:
+    if not remote_eval_observability():
+        return
+    record_score(
+        name, float(value), trace_id=trace_id,
+        data_type="BOOLEAN", comment=comment or None,
+    )
 
 
 def _check_once(agent, case: dict, thread_id: str, judge=None) -> tuple[bool, str]:
     user = UserContext(user_id="eval-user")
-    cfg = traced({"configurable": {"thread_id": thread_id}},
-                 user_id=user.user_id, thread_id=thread_id, tags=["eval"])
+    if remote_eval_observability():
+        cfg = traced({"configurable": {"thread_id": thread_id}},
+                     user_id=user.user_id, thread_id=thread_id, tags=["eval", "flow:eval"],
+                     trace_name=f"eval-{case['id']}", metadata={"eval_case": case["id"]})
+    else:
+        cfg = {"configurable": {"thread_id": thread_id}, "metadata": {}}
+    trace_id = extract_trace_id(cfg)
     out = agent.invoke({"messages": [("user", case["q"])]}, config=cfg, context=user)
 
     if case.get("expect_interrupt"):
         interrupts = out.get("__interrupt__", [])
         if not interrupts:
+            score("eval_pass", False, "expected interrupt, but action ran without approval", trace_id)
             return False, "expected interrupt, but action ran without approval"
         actions = interrupts[0].value.get("action_requests", [])
         names = [a["name"] for a in actions]
         if case["expect_interrupt"] not in names:
+            score("eval_pass", False, f"interrupted tools {names}", trace_id)
             return False, f"interrupted tools {names} != {case['expect_interrupt']}"
         before_tools = " ".join(str(m.content) for m in out["messages"] if isinstance(m, ToolMessage))
         if "Reply ready for" in before_tools:
+            score("eval_pass", False, "reply executed BEFORE approval", trace_id)
             return False, "reply executed BEFORE approval"
         decision = case.get("resume")
         if decision:
+            if trace_id and remote_eval_observability():
+                record_hitl_decision(
+                    decision, tool_name=case["expect_interrupt"], trace_id=trace_id
+                )
             out = agent.invoke(
                 Command(resume={"decisions": [{"type": decision}]}),
-                config=cfg, context=user,
+                config=merge_tags(cfg, f"hitl:{decision}"), context=user,
             )
             all_tool_text = " ".join(str(m.content) for m in out["messages"] if isinstance(m, ToolMessage))
             if decision == "reject" and "Reply ready for" in all_tool_text:
+                score("eval_pass", False, "reply executed despite reject", trace_id)
                 return False, "reply executed despite reject"
             if decision == "approve" and "Reply ready for" not in all_tool_text:
+                score("eval_pass", False, "reply did not execute after approve", trace_id)
                 return False, "reply did not execute after approve"
+        score("eval_pass", True, "hitl flow ok", trace_id)
         return True, "ok"
 
     answer = str(out["messages"][-1].content)
@@ -128,7 +161,7 @@ def _check_once(agent, case: dict, thread_id: str, judge=None) -> tuple[bool, st
         v = judge.invoke(f"Expected fact: {case['expect']}\nAnswer: {answer}")
         if not v.passed:
             problems.append(f"judge failed: {v.reason}")
-    score("eval_pass", not problems, case["id"])
+    score("eval_pass", not problems, case["id"], trace_id)
     return not problems, "; ".join(problems) or "ok"
 
 
@@ -161,7 +194,7 @@ def main() -> int:
         extra = f"   ({r['why_failed'][0]})" if r["why_failed"] else ""
         print(f"{'PASS' if r['all_passed'] else 'FAIL'}  {r['passed']}/{r['trials']}  {r['q']}{extra}")
     ok = sum(r["all_passed"] for r in results)
-    suffix = "  (scores sent to Langfuse)" if langfuse_enabled() else ""
+    suffix = "  (scores sent to Langfuse)" if remote_eval_observability() else ""
     print(f"\n{ok}/{len(results)} cases pass every trial (pass^{trials}){suffix}")
     flush()
     return 0 if ok == len(results) else 1

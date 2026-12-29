@@ -40,7 +40,7 @@
 | **mcp** | Local MCP server banane ke liye (`FastMCP`) | Phase 3 | ✅ declared |
 | **python-dotenv** | `.env` load | Phase 1 | ✅ declared |
 | **pydantic** | Structured schemas (`Verdict`, `MemoryUpdate`) | Phase 5/8 | via langchain |
-| **langfuse** (optional) | Cloud tracing + eval scores | Phase 8 | optional (set keys to enable) |
+| **langfuse** | Cloud tracing (spans, latency, tokens, cost) + guardrail/HITL/eval scores | FR-05 | ✅ used (`>=5.4.0,<6`; no-op without keys) |
 
 > Declared in `pyproject.toml`; actual code me jab phase aayega tab import hoga.
 
@@ -79,7 +79,7 @@ Ye wo **tools hain jo AI agent use karega** (alag se development tools se).
 | `data/state-memory.sqlite` | Long-term user facts store (`SqliteStore`) | Phase 5 | ✅ |
 | `langchain_core.decisions` (`Choice`, `Noul`, `BaseDecisionModel`) | Typed guard decisions (label + probabilities) | Phase 6 | ✅ via langchain-core |
 | `HumanInTheLoopMiddleware` | Risky tool par `interrupt` -> approve/edit/reject | Phase 6 | ✅ via langchain |
-| **Langfuse** | Optional external trace/eval score store | Phase 8 | ⏳ optional |
+| **Langfuse** | External trace/score store (no-op jab keys absent hon) | FR-05 | ✅ used (`langfuse>=5.4.0,<6`) |
 
 ---
 
@@ -140,7 +140,7 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 | **langchain-groq** (`groq`) | Real Groq chat models (`MODEL=groq:...`) | Baseline Groq | ✅ used (`1.2.1`) |
 | **SQLite (`sqlite3`)** | PropDesk domain DB (`data/propdesk.sqlite`: projects, units, customers, bookings, installments, notes) | FR-01 | ✅ used |
 | **PropDesk policy docs (`data/propdesk_docs/*.md`)** | Payment plans, refund/cancellation, hold SOP, discount policy, possession policy, RBAC policy | FR-01 | ✅ added (6 docs) |
-| **langfuse** | End-to-end tracing, latency, tokens, cost, eval scores | FR-05 | ⬜ planned (not installed yet) |
+| **langfuse** | End-to-end tracing, latency, tokens, cost, guardrail/HITL/eval scores | FR-05 | ✅ used (`>=5.4.0,<6`, verified 5.4.0) |
 | **LiteLLM Proxy** (`litellm[proxy]==1.115.1`, isolated via `uv tool run`) | Real LLM gateway: aliases `primary`/`strong`, 429/5xx fallback, cooldown, auth, Langfuse callback hook | FR-04 | ✅ used (isolated env; `pyyaml` in app `.venv`) |
 | **Mem0 (`mem0ai`)** | Long-term user/buyer memory (Groq LLM + local embeddings + local vector store) | FR-06 | ⬜ planned (not installed yet) |
 | **Guardrails AI (`guardrails-ai`)** | Input/output validation guards | FR-08 | ⬜ planned (not installed yet) |
@@ -199,4 +199,21 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 - `UserContext` (`user_id`, `name`) har specialist ko `as_tool` ke zariye pass hota hai; inner `ToolMessage`s supervisor state me nahi aate (context isolation).
 - `FakeModel` PropDesk routing support karta hai (parallel multi-specialist calls, name -> customer -> bookings -> installment multi-hop, clean `4,500,000` PKR formatting bina raw JSON ke).
 - Evals (`src/safedesk/evals.py`) ab 13 PropDesk golden cases hain (unit/inventory, payment plan, installment due/overdue, customer email, hold policy, multi-part, Urdu comms draft, injection/private/legal guards, HITL approve/reject).
+
+### Langfuse Observability (FR-05)
+
+- **Package:** `langfuse>=5.4.0,<6` (app `.venv` me `langfuse==5.4.0` installed; `mcp==1.30.0` unchanged). Iske saath `opentelemetry-sdk` / `wrapt` / `backoff` aate hain — OTel `InMemorySpanExporter` tests me offline span capture ke liye use hota hai.
+- **Langfuse v5 client rule:** `get_client(public_key=...)` sirf tab configured client deta hai jab us `public_key` ke liye pehle explicit `Langfuse(public_key=..., secret_key=..., base_url=...)` construct kiya ho — warna disabled fake client milta hai. `observability._build_client` (`lru_cache`) yeh explicit client banata hai.
+- **Helpers (`src/safedesk/observability.py`):**
+  - `traced(config, user_id=..., thread_id=..., tags=..., trace_id=..., metadata=..., trace_name=..., role=...)` → `langfuse_user_id`, `langfuse_session_id=thread_id`, `langfuse_tags` (`propdesk`, flow/role tags), optional `langfuse_trace_name`, explicit `trace_context={"trace_id": ...}` wala `CallbackHandler`. Keys absent → `config` bilkul unchanged return.
+  - `specialist_child_config` (`agents.py`) → `as_tool` specialist runs ko parent callbacks/metadata forward karta hai + specialist tag/metadata add karta hai (supervisor → `ask_*` → specialist LLM → MCP tools sab ek trace tree me).
+  - `record_score`, `record_event`, `record_hitl_decision`, `trace_url`, `new_trace_id`, `flush` — sab `try/except` protected (observability kabhi agent run ko crash nahi karti).
+  - `guardrails.py` → `guardrail_input` (`allow`/`block`/`escalate`) aur `guardrail_output` (`allow`/`withheld`) categorical scores + warning events. `app.py` aur `evals.py` → `hitl_decision` score aur eval `eval_pass` boolean scores.
+- **UI:** Streamlit sidebar me Langfuse `trace_id` aur **Open in Langfuse** link. HITL resume same `trace_id` par hota hai.
+- **LiteLLM proxy bridge:** `gateway.proxy_env()` Langfuse keys ko proxy env me pass karta hai (`LANGFUSE_HOST` + `LANGFUSE_BASE_URL` dono); `LITELLM_LANGFUSE_ENABLED=true` (ya `python -m safedesk.gateway --langfuse`) par proxy `success_callback: ["langfuse"]` ke saath start hota hai.
+  - **Important version pin:** LiteLLM `1.115.1` ka proxy `langfuse` callback sirf **`langfuse>=4.7,<5`** accept karta hai (`5.x` par startup `ImportError` deta hai — live verify hua). Isliye `proxy_launch_command` isolated env mein `--with "langfuse>=4.7,<5"` (`LITELLM_LANGFUSE_PKG_SPEC`) pass karta hai, jabke app `.venv` mein `langfuse==5.4.0` rehta hai. Live test mein proxy callback se `total_cost` bhi aaya.
+  - Default `LITELLM_LANGFUSE_ENABLED=false` rakhna best hai taake duplicate traces na banein (app-side `CallbackHandler` poore agent tree ko cover karta hai).
+- **App traces cost pricing (automatic, no UI step):** app-side `GENERATION` spans par model name, tokens, latency aur `cost_details`/`total_cost` sab `PropDeskCallbackHandler` (`langfuse_handler()` se return hota hai) automatically bhejta hai — bina Langfuse UI mein manual model prices daale. Langfuse ke default catalog mein `gpt-oss` nahi hai aur `pk/sk` keys ko `models:CUD` permission nahi hoti, isliye subclass `on_llm_end` se pehle open generation span par `langfuse.observation.cost_details` set karta hai. Rates Groq reference (`$0.33`/`$0.71` per 1M for `120b`, `$0.17`/`$0.36` for `20b`) sirf **dashboard analytics estimate** hain — **asli Groq free-tier aur Langfuse Hobby bill $0.00 hai**. Unknown/fake models par koi fake cost nahi bhejta.
+- **Env vars:** `LANGFUSE_PUBLIC_KEY` (`pk-lf-...`), `LANGFUSE_SECRET_KEY` (`sk-lf-...`), `LANGFUSE_BASE_URL` (`https://cloud.langfuse.com` ya US/self-hosted URL). Keys user khud `.env` me daalte hain.
+- **Tests:** `tests/test_observability.py` — real `CallbackHandler` + `InMemorySpanExporter` par offline nested trace tree, HITL same-trace resume, guardrail scores/events, trace URL fallback, no-key passthrough tests.
 

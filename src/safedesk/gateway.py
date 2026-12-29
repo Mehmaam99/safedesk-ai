@@ -26,6 +26,10 @@ from langchain_openai import ChatOpenAI
 from safedesk.config import ROOT, settings
 
 DEFAULT_LITELLM_PROXY_VERSION = "1.115.1"
+# LiteLLM 1.115.1's 'langfuse' proxy callback explicitly requires langfuse>=4.7,<5
+# (verified at runtime: it raises ImportError on langfuse 5.x). App .venv separately
+# uses langfuse 5.x for LangChain CallbackHandler — processes are isolated.
+LITELLM_LANGFUSE_PKG_SPEC = "langfuse>=4.7,<5"
 DEFAULT_LITELLM_CONFIG = ROOT / "litellm_config.yaml"
 DEFAULT_LITELLM_HOST = "127.0.0.1"
 DEFAULT_LITELLM_PORT = 4000
@@ -143,7 +147,7 @@ def proxy_launch_command(
     """Isolated `uv tool run` command so proxy deps never clash with app mcp<2."""
     cmd = ["uv", "tool", "run", "--from", f"litellm[proxy]=={version}"]
     if with_langfuse:
-        cmd += ["--with", "langfuse"]
+        cmd += ["--with", LITELLM_LANGFUSE_PKG_SPEC]
     cfg_file = Path(config_path or DEFAULT_LITELLM_CONFIG)
     cmd += [
         "litellm",
@@ -164,6 +168,13 @@ def proxy_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
         env["GROQ_API_KEY"] = settings.groq_api_key
     if settings.litellm_master_key and not env.get("LITELLM_MASTER_KEY"):
         env["LITELLM_MASTER_KEY"] = settings.litellm_master_key
+    if settings.langfuse_public_key and settings.langfuse_secret_key:
+        env.setdefault("LANGFUSE_PUBLIC_KEY", settings.langfuse_public_key)
+        env.setdefault("LANGFUSE_SECRET_KEY", settings.langfuse_secret_key)
+        env.setdefault("LANGFUSE_BASE_URL", settings.langfuse_base_url)
+        # LiteLLM proxy's langfuse integration reads LANGFUSE_HOST by default;
+        # Langfuse SDK v5 reads LANGFUSE_BASE_URL. Export both so both agree.
+        env.setdefault("LANGFUSE_HOST", settings.langfuse_base_url)
     return env
 
 

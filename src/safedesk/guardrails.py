@@ -8,6 +8,7 @@ from langchain.messages import AIMessage, RemoveMessage
 
 from safedesk.config import settings
 from safedesk.decisions import INPUT_QUESTION, LEAK_QUESTION
+from safedesk.observability import record_event, record_score
 
 log = logging.getLogger(__name__)
 
@@ -49,8 +50,17 @@ class InputGuard(AgentMiddleware):
         except Exception:  # noqa: BLE001
             log.exception("input guard failed")
             verdict = "allow" if self.fail_open else "block"
+        record_score(
+            "guardrail_input", verdict, data_type="CATEGORICAL",
+            comment=f"threshold={self.threshold}",
+        )
         if verdict == "allow":
             return None
+        record_event(
+            "guardrail.input",
+            metadata={"verdict": verdict, "threshold": self.threshold},
+            level="WARNING",
+        )
         log.warning("input %s", verdict)
         reply = REFUSE if verdict == "block" else ESCALATE
         return {"messages": [AIMessage(reply, name="input_guard")],
@@ -79,8 +89,18 @@ class OutputGuard(AgentMiddleware):
         except Exception:  # noqa: BLE001
             log.exception("output guard failed")
             p = 0.0 if self.fail_open else 1.0
+        verdict = "withheld" if p >= self.threshold else "allow"
+        record_score(
+            "guardrail_output", verdict, data_type="CATEGORICAL",
+            comment=f"p={p:.3f}, threshold={self.threshold}",
+        )
         if p < self.threshold:
             return None
+        record_event(
+            "guardrail.output_withheld",
+            metadata={"p": round(p, 4), "threshold": self.threshold},
+            level="WARNING",
+        )
         log.warning("output withheld (p=%.2f)", p)
         return {"messages": [RemoveMessage(id=last.id),
                              AIMessage(WITHHELD, name="output_guard")]}

@@ -6,7 +6,17 @@ from langgraph.types import Command
 
 from safedesk.agent import build_agent
 from safedesk.memory import facts
-from safedesk.observability import Trace, traced
+from safedesk.observability import (
+    Trace,
+    extract_trace_id,
+    flush,
+    langfuse_enabled,
+    merge_tags,
+    new_trace_id,
+    record_hitl_decision,
+    trace_url,
+    traced,
+)
 from safedesk.persistence import open_state
 from safedesk.user_context import UserContext
 
@@ -25,25 +35,48 @@ agent, state, trace = system()
 user = UserContext()
 if "thread_id" not in st.session_state:
     st.session_state.thread_id = uuid.uuid4().hex[:8]
-cfg = traced({"configurable": {"thread_id": st.session_state.thread_id}},
-             user_id=user.user_id, thread_id=st.session_state.thread_id, tags=["ui"])
+if "last_trace_id" not in st.session_state:
+    st.session_state.last_trace_id = None
+
+
+def base_cfg() -> dict:
+    return {"configurable": {"thread_id": st.session_state.thread_id}}
 
 
 def render_sidebar():
     if st.sidebar.button("New chat"):
         st.session_state.thread_id = uuid.uuid4().hex[:8]
+        st.session_state.last_trace_id = None
+        st.session_state.pop("pending_interrupt", None)
+        trace.events.clear()
+        trace.langfuse_trace_id = None
+        trace.langfuse_trace_url = None
         st.rerun()
     st.sidebar.caption(f"thread: {st.session_state.thread_id}")
     st.sidebar.subheader("Memory")
     for f in facts(state.store, user.user_id):
         st.sidebar.write("- " + f["fact"])
     st.sidebar.subheader("Trace (last steps)")
+    if trace.langfuse_trace_id:
+        st.sidebar.caption(f"Langfuse trace_id: {trace.langfuse_trace_id}")
+        if trace.langfuse_trace_url:
+            st.sidebar.markdown(f"[Open in Langfuse]({trace.langfuse_trace_url})")
+    elif not langfuse_enabled():
+        st.sidebar.caption("Langfuse: off (set LANGFUSE_PUBLIC_KEY & LANGFUSE_SECRET_KEY in .env)")
     for ev in trace.events[-10:]:
         st.sidebar.caption(str(ev))
 
 
+def update_trace_panel(config: dict) -> None:
+    tid = extract_trace_id(config)
+    trace.langfuse_trace_id = tid
+    trace.langfuse_trace_url = trace_url(tid) if tid else None
+    if tid:
+        st.session_state.last_trace_id = tid
+
+
 def render_messages():
-    messages = agent.get_state(cfg).values.get("messages", [])
+    messages = agent.get_state(base_cfg()).values.get("messages", [])
     for msg in messages:
         if msg.type in ("human", "ai") and msg.content:
             st.chat_message("user" if msg.type == "human" else "assistant").write(msg.content)
@@ -71,7 +104,24 @@ def handle_interrupt(out):
             payload = {"decisions": [{"type": "reject", "message": "Rejected by human reviewer."}]}
         else:
             payload = {"decisions": [{"type": "approve"}]}
-        out2 = agent.invoke(Command(resume=payload), config=cfg, context=user)
+
+        run_cfg = traced(
+            base_cfg(),
+            user_id=user.user_id,
+            thread_id=st.session_state.thread_id,
+            tags=["ui", "flow:hitl", f"hitl:{decision}"],
+            trace_id=st.session_state.last_trace_id,
+            metadata={"flow": "hitl_resume", "hitl_decision": decision},
+        )
+        run_cfg = merge_tags(run_cfg, f"hitl:{decision}")
+        record_hitl_decision(
+            decision,
+            tool_name=action["name"],
+            trace_id=extract_trace_id(run_cfg),
+        )
+        out2 = agent.invoke(Command(resume=payload), config=run_cfg, context=user)
+        flush()
+        update_trace_panel(run_cfg)
         if "__interrupt__" in out2:
             st.session_state["pending_interrupt"] = out2
         else:
@@ -89,7 +139,18 @@ if pending and handle_interrupt(pending):
 elif prompt := st.chat_input("Ask about units, prices, installments, policies..."):
     st.chat_message("user").write(prompt)
     trace.events.clear()
-    out = agent.invoke({"messages": [("user", prompt)]}, config=cfg, context=user)
+    run_cfg = traced(
+        base_cfg(),
+        user_id=user.user_id,
+        thread_id=st.session_state.thread_id,
+        tags=["ui", "flow:chat"],
+        trace_id=new_trace_id(),
+        metadata={"flow": "chat", "channel": "streamlit"},
+        role=getattr(user, "role", None),  # populated from FR-07 onwards
+    )
+    out = agent.invoke({"messages": [("user", prompt)]}, config=run_cfg, context=user)
+    flush()
+    update_trace_panel(run_cfg)
     if "__interrupt__" in out:
         st.session_state["pending_interrupt"] = out
         st.rerun()

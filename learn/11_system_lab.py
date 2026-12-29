@@ -796,10 +796,20 @@ def test_20_tracing() -> None:
         say("Trace event", json.dumps(ev, default=str)[:220])
     kinds = {e["step"] for e in tr.events}
     assert {"model", "tool:ask_inventory_policy_agent", "tool:ask_booking_customer_agent"} <= kinds
-    say("langfuse_enabled() (no keys set by default)", langfuse_enabled())
+    say("langfuse_enabled() (depends on .env keys)", langfuse_enabled())
+    from unittest.mock import patch
+
+    from safedesk import observability as _obs
+
     cfg = {"configurable": {"thread_id": "t-x"}}
-    say("traced() output without Langfuse keys", traced(cfg, user_id="u1", thread_id="t-x"))
-    assert traced(cfg, user_id="u1", thread_id="t-x") == cfg
+    # Force no-keys branch so this lab check is deterministic even when .env has keys
+    with patch.object(_obs, "langfuse_enabled", return_value=False):
+        say("traced() output without Langfuse keys", traced(cfg, user_id="u1", thread_id="t-x"))
+        assert traced(cfg, user_id="u1", thread_id="t-x") == cfg
+    if langfuse_enabled():
+        enriched = traced(cfg, user_id="u1", thread_id="t-x")
+        assert enriched["callbacks"], "with keys configured traced() must attach handler"
+        say("traced() WITH Langfuse keys -> callbacks + trace_id attached", _obs.extract_trace_id(enriched))
     assert "7 calendar days" not in last_text(out) and "300,000" in last_text(out)
 
 

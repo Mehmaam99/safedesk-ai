@@ -106,12 +106,38 @@ def specialists(model) -> dict:
     }
 
 
+def specialist_child_config(parent_config: dict | None, name: str) -> dict:
+    """Propagate callbacks/tags/session to a specialist run (FR-05).
+
+    Keeps inner model/tool spans inside the supervisor's Langfuse trace while
+    tagging them with the specialist name; avoids copying parent `configurable`
+    (no checkpointer/thread collisions for stateless sub-agents).
+    """
+    parent = parent_config or {}
+    parent_md = dict(parent.get("metadata") or {})
+    raw_tags = [
+        *(parent.get("tags") or []),
+        *(parent_md.get("langfuse_tags") or []),
+    ]
+    merged_tags = list(dict.fromkeys([*raw_tags, name, "specialist"]))
+    child_md = {**parent_md, "specialist": name, "langfuse_tags": merged_tags}
+    child: dict = {
+        "run_name": name,
+        "tags": merged_tags,
+        "metadata": child_md,
+    }
+    if parent.get("callbacks"):
+        child["callbacks"] = parent["callbacks"]
+    return child
+
+
 def as_tool(agent, name: str, description: str):
     """Expose a specialist as one tool; only its final answer comes back."""
     @tool(name, description=description)
     def ask(question: str, runtime: ToolRuntime[UserContext]) -> str:
         out = agent.invoke(
             {"messages": [("user", question)]},
+            config=specialist_child_config(runtime.config, name),
             context=runtime.context,  # same user context, fresh messages
         )
         return str(out["messages"][-1].content)

@@ -202,7 +202,9 @@ def test_proxy_launch_command_isolated_uv_tool_run():
     assert "--with" not in cmd
 
     lf_cmd = gateway.proxy_launch_command(with_langfuse=True)
-    assert "--with" in lf_cmd and "langfuse" in lf_cmd
+    assert "--with" in lf_cmd and gateway.LITELLM_LANGFUSE_PKG_SPEC in lf_cmd
+    # LiteLLM 1.115.1 rejects langfuse 5.x in its callback (must stay <5)
+    assert gateway.LITELLM_LANGFUSE_PKG_SPEC == "langfuse>=4.7,<5"
 
 
 def test_proxy_env_sets_utf8_and_master_key(monkeypatch):
