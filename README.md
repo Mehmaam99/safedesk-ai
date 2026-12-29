@@ -90,16 +90,25 @@ Streamlit Internal UI (role-aware)
 
 ## 6) Build Phases (Small, Approved, No-Mess)
 
-- [x] **Foundation (SafeDesk phases 0-8)** - agent/MCP/memory/guardrails/HITL/trace/evals/CI baseline built
-- [ ] **R1 Blueprint lock** - README/architecture/env/domain lock, RBAC rules documented, baseline green
-- [ ] **R2 Real data layer** - PrimeBuild/Falcon Heights DB + docs (inventory/bookings/customers/installments/policies)
-- [ ] **R3 Real MCP connectors** - SQLite MCP + Docs/FS MCP + GitHub MCP (env-gated, graceful fallback)
-- [ ] **R4 Multi-agent redesign** - PropDesk specialists + supervisor routing
-- [ ] **R5 Guardrails real** - RBAC masking, prompt-injection guard, no-fake-promise/discount rules, audit reasons
-- [ ] **R6 Observability** - Langfuse traces/scores wired and visible
-- [ ] **R7 HITL risky actions** - reply/hold/discount/issue actions with approval + audit log
-- [ ] **R8 Evals expansion** - 25-30 PropDesk golden cases, pass^k, CI gate
-- [ ] **R9 Demo polish** - internal UI + proposal/demo script + LinkedIn-ready proof
+Master status + requirements document: [`docs/PROPDESK_PLAN.md`](docs/PROPDESK_PLAN.md) (pehle saare FR 1-by-1, phir saare NFR 1-by-1).
+
+**Functional Requirements (pehle):**
+- [x] **Baseline cleanup + Groq + push** - HITL UI fix, tool retry order, 429 backoff, Groq gateway, rules guard default (pushed `020030c`)
+- [x] **FR-01 Real data layer** - PropDesk SQLite DB + seed script + 6 policy/SOP docs (projects, units, customers, bookings, installments, notes)
+- [ ] **FR-02 Real MCP connectors** - Inventory/Bookings SQLite MCP + Docs/FS MCP + GitHub MCP (env-gated)
+- [ ] **FR-03 Multi-agent redesign** - Supervisor + Inventory/Policy + Booking/Customer + Comms specialists
+- [ ] **FR-04 Real LLM Gateway (LiteLLM Proxy)** - model aliases, fallback on 429, retries/cooldown, spend hooks
+- [ ] **FR-05 Langfuse observability** - end-to-end traces/spans, tokens/latency/cost, trace link in UI
+- [ ] **FR-06 Memory via Mem0** - long-term facts with Groq LLM + local embeddings + local vector store
+- [ ] **FR-07 RBAC (Rank 1 / Rank 2)** - manager full PII, agent masked PII enforced in tool layer + role login
+- [ ] **FR-08 Guardrails (Guardrails AI + Prompt Guard 2)** - injection guard, PII/secrets, no fake possession/ROI/discount promises
+- [ ] **FR-09 HITL risky actions + audit log** - send reply, hold unit, discount, escalation approval + SQLite audit table
+- [ ] **FR-10 Outbound connectors** - real WhatsApp/email/GitHub send adapters (dry-run default)
+- [ ] **FR-11 PropDesk evals + Langfuse scores** - 25-30 golden cases (quality + safety + RBAC + HITL), CI gate
+- [ ] **FR-12 Internal UI polish** - role login, context sidebar, citations, guardrail banner, Langfuse link, cost chip
+
+**Non-Functional Requirements (FR ke baad, 1-by-1):**
+- [ ] **NFR-01 Latency budgets** (p50/p95 per scenario) · **NFR-02 Cost tracking & budgets** · **NFR-03 Rate-limit/reliability** · **NFR-04 Security/privacy (trace masking)** · **NFR-05 Scalability & 1000+ user isolation** · **NFR-06 Observability SLOs** · **NFR-07 CI/CD quality gates & coverage** · **NFR-08 Docs, demo & proposal package**
 
 ### Working Rules
 - No code change without user approval.
@@ -115,6 +124,7 @@ Streamlit Internal UI (role-aware)
 
 ```powershell
 uv sync
+uv run python scripts/seed_propdesk.py
 uv run ruff check .
 uv run pytest -q
 uv run python -m safedesk.evals

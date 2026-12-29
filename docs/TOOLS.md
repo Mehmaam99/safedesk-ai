@@ -129,3 +129,20 @@ Ye 3 cheezein abhi finalize nahi karni — unke phase se pehle review karenge:
    - Plan me: local `orders_server.py` (free, khud bana), `time` / `fetch` (free, `uvx` se), `tavily` (free tier, API key + limits)
    - Baad me verify karna hoga: availability, auth/key, rate limits, Pakistan/network access, offline fallback
 
+---
+
+## 7. PropDesk Pivot Stack (FR-01 onward)
+
+Master plan & requirements: `docs/PROPDESK_PLAN.md`.
+
+| Tool / Library | Kis liye | Phase | Status |
+|---|---|---|---|
+| **langchain-groq** (`groq`) | Real Groq chat models (`MODEL=groq:...`) | Baseline Groq | ✅ used (`1.2.1`) |
+| **SQLite (`sqlite3`)** | PropDesk domain DB (`data/propdesk.sqlite`: projects, units, customers, bookings, installments, notes) | FR-01 | ✅ used |
+| **PropDesk policy docs (`data/propdesk_docs/*.md`)** | Payment plans, refund/cancellation, hold SOP, discount policy, possession policy, RBAC policy | FR-01 | ✅ added (6 docs) |
+| **langfuse** | End-to-end tracing, latency, tokens, cost, eval scores | FR-05 | ⬜ planned (not installed yet) |
+| **LiteLLM Proxy** | Real LLM gateway: routing, fallback, RPM cooldown, budgets, Langfuse callback | FR-04 | ⬜ planned (not installed yet) |
+| **Mem0 (`mem0ai`)** | Long-term user/buyer memory (Groq LLM + local embeddings + local vector store) | FR-06 | ⬜ planned (not installed yet) |
+| **Guardrails AI (`guardrails-ai`)** | Input/output validation guards | FR-08 | ⬜ planned (not installed yet) |
+| **Llama Prompt Guard 2** (Groq) | Prompt-injection / jailbreak classifier | FR-08 | ⬜ planned (env-gated Groq model) |
+

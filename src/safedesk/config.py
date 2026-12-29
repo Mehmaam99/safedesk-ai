@@ -32,6 +32,8 @@ class Settings:
     summarize_after: int = _int("SUMMARIZE_AFTER", 30)
     keep_messages: int = _int("KEEP_MESSAGES", 10)
     db_path: str = os.getenv("DB_PATH", "data/state.sqlite")
+    propdesk_db_path: str = os.getenv("PROPDESK_DB_PATH", "data/propdesk.sqlite")
+    propdesk_docs_dir: str = os.getenv("PROPDESK_DOCS_DIR", "data/propdesk_docs")
     guard_threshold: float = _float("GUARD_THRESHOLD", 0.5)
     guard_fail_open: bool = _bool("GUARD_FAIL_OPEN", False)
     decision_model: str = os.getenv("DECISION_MODEL", "")
