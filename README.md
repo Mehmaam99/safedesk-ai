@@ -95,7 +95,7 @@ Master status + requirements document: [`docs/PROPDESK_PLAN.md`](docs/PROPDESK_P
 **Functional Requirements (pehle):**
 - [x] **Baseline cleanup + Groq + push** - HITL UI fix, tool retry order, 429 backoff, Groq gateway, rules guard default (pushed `020030c`)
 - [x] **FR-01 Real data layer** - PropDesk SQLite DB + seed script + 6 policy/SOP docs (projects, units, customers, bookings, installments, notes)
-- [ ] **FR-02 Real MCP connectors** - Inventory/Bookings SQLite MCP + Docs/FS MCP + GitHub MCP (env-gated)
+- [x] **FR-02 Real MCP connectors** - Inventory/Bookings SQLite MCP + Docs/FS MCP + GitHub MCP (env-gated via `GITHUB_MCP_ENABLED` + `GITHUB_TOKEN`, `streamable_http`); env-driven `MCP_SERVERS` registry + clean payload normalization
 - [ ] **FR-03 Multi-agent redesign** - Supervisor + Inventory/Policy + Booking/Customer + Comms specialists
 - [ ] **FR-04 Real LLM Gateway (LiteLLM Proxy)** - model aliases, fallback on 429, retries/cooldown, spend hooks
 - [ ] **FR-05 Langfuse observability** - end-to-end traces/spans, tokens/latency/cost, trace link in UI

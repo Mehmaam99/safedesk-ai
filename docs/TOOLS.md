@@ -146,3 +146,20 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 | **Guardrails AI (`guardrails-ai`)** | Input/output validation guards | FR-08 | ⬜ planned (not installed yet) |
 | **Llama Prompt Guard 2** (Groq) | Prompt-injection / jailbreak classifier | FR-08 | ⬜ planned (env-gated Groq model) |
 
+### PropDesk MCP Servers & Connectors (FR-02)
+
+`MCP_SERVERS` env variable se comma-separated servers select hote hain (default: `propdesk_db,propdesk_docs,orders`).
+
+| MCP Server key | File / Endpoint | Transport | Tools | Status |
+|---|---|---|---|---|
+| `propdesk_db` | `servers/inventory_booking_server.py` (FastMCP, real SQLite `data/propdesk.sqlite`) | `stdio` | `search_units`, `get_unit_price_plan`, `find_customer_by_name`, `get_booking`, `get_installments` | ✅ live (`ok=True`) |
+| `propdesk_docs` | `servers/docs_server.py` (FastMCP, `data/propdesk_docs/*.md`) | `stdio` | `list_policy_docs`, `read_policy_doc`, `search_policy_docs` (path-traversal protected) | ✅ live (`ok=True`) |
+| `orders` | `servers/orders_server.py` (legacy SafeDesk mock JSON) | `stdio` | `find_order`, `find_customer`, `list_tickets` | ✅ kept during transition (FR-03 me specialist split hoga) |
+| `github` | Official GitHub remote MCP `https://api.githubcopilot.com/mcp/` | `streamable_http` (`Authorization: Bearer $GITHUB_TOKEN`) | GitHub issues/repos tools (token scopes ke mutabiq) | 🔌 env-gated: `GITHUB_MCP_ENABLED=true`, `GITHUB_TOKEN=...`, aur `MCP_SERVERS` me `github` add karo |
+
+**Connector features (`src/safedesk/mcp_tools.py`):**
+- `build_registry()` + `load_registry()` + `mcp_tools_for(server_names)` — server-wise tool filtering (FR-03 specialists ke liye ready).
+- Ek server fail ho ya disabled ho to baaki servers kaam karte rehte hain (`mcp_status()` per-server status deta hai).
+- MCP responses ko clean Python `dict`/`list`/`str` me normalize karta hai (`extract_mcp_payload`) — raw content-block lists nahi.
+- `data/propdesk.sqlite` missing ho to DB MCP server startup par khud seed kar deta hai.
+
