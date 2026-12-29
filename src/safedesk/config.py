@@ -26,6 +26,7 @@ def _bool(name: str, default: bool) -> bool:
 @dataclass(frozen=True)
 class Settings:
     model: str = os.getenv("MODEL", "fake")
+    groq_api_key: str = os.getenv("GROQ_API_KEY", "")
     max_model_calls: int = _int("MAX_MODEL_CALLS", 8)
     max_tool_calls: int = _int("MAX_TOOL_CALLS", 6)
     summarize_after: int = _int("SUMMARIZE_AFTER", 30)

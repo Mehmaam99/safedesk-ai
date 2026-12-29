@@ -122,6 +122,7 @@ class ChatDecisionModel(BaseDecisionModel):
 def get_decision_model(name: str | None = None) -> BaseDecisionModel:
     from safedesk.config import settings
 
-    name = name or settings.decision_model or (
-        "rules" if settings.model == "fake" else settings.model)
+    # Default to deterministic rules (fast/free/fail-safe). Set DECISION_MODEL
+    # explicitly (e.g. groq:llama-3.1-8b-instant) to use an LLM judge instead.
+    name = name or settings.decision_model or "rules"
     return RuleDecisionModel() if name == "rules" else ChatDecisionModel(model=name)
