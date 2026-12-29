@@ -142,7 +142,7 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 | **PropDesk policy docs (`data/propdesk_docs/*.md`)** | Payment plans, refund/cancellation, hold SOP, discount policy, possession policy, RBAC policy | FR-01 | ✅ added (6 docs) |
 | **langfuse** | End-to-end tracing, latency, tokens, cost, guardrail/HITL/eval scores | FR-05 | ✅ used (`>=5.4.0,<6`, verified 5.4.0) |
 | **LiteLLM Proxy** (`litellm[proxy]==1.115.1`, isolated via `uv tool run`) | Real LLM gateway: aliases `primary`/`strong`, 429/5xx fallback, cooldown, auth, Langfuse callback hook | FR-04 | ✅ used (isolated env; `pyyaml` in app `.venv`) |
-| **Mem0 (`mem0ai`)** | Long-term user/buyer memory (Groq LLM + local embeddings + local vector store) | FR-06 | ⬜ planned (not installed yet) |
+| **Mem0 (`mem0ai`)** + **Qdrant** + **fastembed** | Long-term user/buyer memory (Groq LLM + local ONNX embeddings + local on-disk Qdrant) | FR-06 | ? used (`mem0ai==2.2.1`, `qdrant-client==1.21.0`, `fastembed==0.10.0`) ? $0/local | Long-term user/buyer memory (Groq LLM + local embeddings + local vector store) | FR-06 | ⬜ planned (not installed yet) |
 | **Guardrails AI (`guardrails-ai`)** | Input/output validation guards | FR-08 | ⬜ planned (not installed yet) |
 | **Llama Prompt Guard 2** (Groq) | Prompt-injection / jailbreak classifier | FR-08 | ⬜ planned (env-gated Groq model) |
 
@@ -216,4 +216,16 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 - **App traces cost pricing (automatic, no UI step):** app-side `GENERATION` spans par model name, tokens, latency aur `cost_details`/`total_cost` sab `PropDeskCallbackHandler` (`langfuse_handler()` se return hota hai) automatically bhejta hai — bina Langfuse UI mein manual model prices daale. Langfuse ke default catalog mein `gpt-oss` nahi hai aur `pk/sk` keys ko `models:CUD` permission nahi hoti, isliye subclass `on_llm_end` se pehle open generation span par `langfuse.observation.cost_details` set karta hai. Rates Groq reference (`$0.33`/`$0.71` per 1M for `120b`, `$0.17`/`$0.36` for `20b`) sirf **dashboard analytics estimate** hain — **asli Groq free-tier aur Langfuse Hobby bill $0.00 hai**. Unknown/fake models par koi fake cost nahi bhejta.
 - **Env vars:** `LANGFUSE_PUBLIC_KEY` (`pk-lf-...`), `LANGFUSE_SECRET_KEY` (`sk-lf-...`), `LANGFUSE_BASE_URL` (`https://cloud.langfuse.com` ya US/self-hosted URL). Keys user khud `.env` me daalte hain.
 - **Tests:** `tests/test_observability.py` — real `CallbackHandler` + `InMemorySpanExporter` par offline nested trace tree, HITL same-trace resume, guardrail scores/events, trace URL fallback, no-key passthrough tests.
+
+### Memory / Mem0 (FR-06)
+
+- **Files:** `src/safedesk/memory.py` (provider interface + tools + auto-writer + pre-run recall middleware), `src/safedesk/mem0_memory.py` (Mem0 provider/config), `src/safedesk/config.py` (Mem0 env settings), `src/safedesk/agent.py` (wired), `tests/test_mem0_memory.py`.
+- **Tools (supervisor):** `remember_preference(fact)` (save durable fact), `recall_about_user()` (list remembered facts), `forget_fact(about)` (delete matching facts). Legacy names replaced: `remember/recall/forget` -> `remember_preference/recall_about_user/forget_fact`.
+- **Provider routing (`get_provider`):**
+  - `MEM0_ENABLED=false` (default / CI / fake): deterministic `StoreMemoryProvider` on LangGraph `InMemoryStore`/SQLite store (token-overlap search). No network, no model download.
+  - `MEM0_ENABLED=true`: `Mem0Provider` backed by mem0 `Memory.from_config(...)`.
+- **Mem0 local $0 config (`build_mem0_config`):** `llm.provider=groq` (`MEM0_LLM_MODEL`, default `openai/gpt-oss-20b`, uses `GROQ_API_KEY`); `embedder.provider=fastembed` (`sentence-transformers/all-MiniLM-L6-v2`, 384 dims, ONNX local ? one-time model download, then offline); `vector_store.provider=qdrant` local on-disk path `data/qdrant` (`on_disk=True`); `history_db_path=data/mem0_history.db`. No paid vector DB/cloud embedder/card.
+- **Behavior:** explicit `remember_preference` writes use `infer=False` (no LLM call, $0). Auto-memory writer (`make_memory_writer`) extracts first-person facts after runs via structured extractor. Pre-run `make_memory_recall()` injects relevant remembered preferences into model request only (thread/checkpointer state not polluted). Card-like numbers redacted before save (`[REDACTED]`). mem0 telemetry disabled (`MEM0_TELEMETRY=False`).
+- **Scope/RBAC note:** memory is scoped by staff `user_id`. FR-07 will extend role-aware PII masking rules (agent must not store unmasked PII).
+- **Tests:** `tests/test_mem0_memory.py` (config is local/free, provider routing, stub-CRUD dedupe/redaction, cross-thread remember/recall/forget tool flow, recall middleware injection) + existing `tests/test_memory.py` pass offline.
 

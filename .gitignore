@@ -33,6 +33,8 @@ data/*-memory.sqlite
 *.sqlite
 *.sqlite3
 data/state.sqlite-*
+data/qdrant/
+data/mem0_history.db*
 
 # Streamlit
 .streamlit/secrets.toml

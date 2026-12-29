@@ -53,6 +53,16 @@ class Settings:
         os.getenv("LITELLM_API_KEY") or os.getenv("LITELLM_MASTER_KEY", "")
     )
     litellm_langfuse_enabled: bool = _bool("LITELLM_LANGFUSE_ENABLED", False)
+    mem0_enabled: bool = _bool("MEM0_ENABLED", False)
+    mem0_llm_model: str = os.getenv("MEM0_LLM_MODEL", "openai/gpt-oss-20b")
+    mem0_embed_model: str = os.getenv(
+        "MEM0_EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
+    )
+    mem0_embed_dims: int = _int("MEM0_EMBED_DIMS", 384)
+    mem0_collection: str = os.getenv("MEM0_COLLECTION", "propdesk_memory")
+    mem0_qdrant_path: str = os.getenv("MEM0_QDRANT_PATH", "data/qdrant")
+    mem0_history_db_path: str = os.getenv("MEM0_HISTORY_DB_PATH", "data/mem0_history.db")
+    mem0_recall_top_k: int = _int("MEM0_RECALL_TOP_K", 4)
 
     @property
     def langfuse_enabled(self) -> bool:

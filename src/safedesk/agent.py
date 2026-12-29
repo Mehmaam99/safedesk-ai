@@ -8,7 +8,7 @@ from langgraph.store.memory import InMemoryStore
 
 from safedesk.agents import team
 from safedesk.guardrails import guardrails
-from safedesk.memory import MEMORY_TOOLS, make_memory_writer
+from safedesk.memory import MEMORY_TOOLS, make_memory_recall, make_memory_writer
 from safedesk.middleware import harness
 from safedesk.models import gateway_fallbacks, get_model
 from safedesk.prompts import SUPERVISOR_PROMPT
@@ -35,6 +35,7 @@ def build_agent(model=None, checkpointer=None, store=None, classifier=None, trac
             HumanInTheLoopMiddleware(interrupt_on=RISKY_TOOLS),
             *gateway_fallbacks(),
             *harness(model=model),
+            make_memory_recall(),
             make_memory_writer(model),
         ],
         context_schema=UserContext,

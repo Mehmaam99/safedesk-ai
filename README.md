@@ -79,7 +79,7 @@ Streamlit Internal UI (role-aware)
 | LLM Gateway | `src/safedesk/models.py` + LiteLLM Proxy (`litellm_config.yaml`, `src/safedesk/gateway.py`) ✅ FR-04 | Aliases `primary`/`strong`, 429/5xx fallback + cooldown, direct-Groq fallback if proxy down, fake bypass for CI |
 | MCP | FastMCP + `langchain-mcp-adapters` | Real MCP connectors: SQLite DB MCP, Filesystem Docs MCP, GitHub MCP (env-gated) |
 | Multi-agent | Supervisor + 3 PropDesk specialists via `as_tool` (`context` propagation) ✅ FR-03 | Inventory/Policy + Booking/Customer + Comms specialists |
-| Memory | SQLite checkpointer + store | Same + lead/customer preferences and case context |
+| Memory | SQLite checkpointer + store | Mem0 (`mem0ai`) long-term facts: Groq LLM extraction + local fastembed embeddings + local Qdrant (`data/qdrant`), deterministic store fallback when `MEM0_ENABLED=false` / CI ✅ FR-06 |
 | Guardrails | PII middleware, input/output guards, rules | + prompt-injection guard model (env-gated) + no-fake-promise policy rules |
 | HITL | `send_customer_reply` approval | + booking hold/discount/issue risky actions with approval + audit |
 | Observability | Local Trace + Langfuse v5 end-to-end tracing ✅ FR-05 | Nested spans (supervisor → specialists → MCP tools), guardrail/HITL scores, trace link in sidebar |
@@ -99,7 +99,7 @@ Master status + requirements document: [`docs/PROPDESK_PLAN.md`](docs/PROPDESK_P
 - [x] **FR-03 Multi-agent redesign** - Supervisor + Inventory/Policy (`inventory_policy_agent`) + Booking/Customer (`booking_customer_agent`) + Comms/Escalation (`comms_escalation_agent`) via `as_tool`; least-privilege MCP tool isolation; draft vs HITL-gated send split
 - [x] **FR-04 Real LLM Gateway (LiteLLM Proxy)** - `litellm_config.yaml` (`primary`=20b, `strong`=120b, bidirectional fallbacks, retries/cooldown), isolated `uv tool run` launcher (`scripts/start_gateway.ps1` / `python -m safedesk.gateway`), `USE_LITELLM` routing + direct-Groq fallback, env-gated Langfuse callback hook, `MODEL=fake` bypass
 - [x] **FR-05 Langfuse observability** - end-to-end Langfuse v5 `CallbackHandler` on supervisor + nested specialist/MCP spans (`user_id`, `session_id=thread_id`, role/flow/specialist tags), guardrail + HITL scores/events, HITL resume on same `trace_id`, UI sidebar trace ID + "Open in Langfuse" link, optional LiteLLM proxy `success_callback`, graceful no-op without keys
-- [ ] **FR-06 Memory via Mem0** - long-term facts with Groq LLM + local embeddings + local vector store
+- [x] **FR-06 Memory via Mem0** - long-term facts with Groq LLM (free tier) + local fastembed embeddings + local Qdrant (`data/qdrant`); `MEM0_ENABLED=false` deterministic store fallback for offline CI/fake
 - [ ] **FR-07 RBAC (Rank 1 / Rank 2)** - manager full PII, agent masked PII enforced in tool layer + role login
 - [ ] **FR-08 Guardrails (Guardrails AI + Prompt Guard 2)** - injection guard, PII/secrets, no fake possession/ROI/discount promises
 - [ ] **FR-09 HITL risky actions + audit log** - send reply, hold unit, discount, escalation approval + SQLite audit table
@@ -109,6 +109,13 @@ Master status + requirements document: [`docs/PROPDESK_PLAN.md`](docs/PROPDESK_P
 
 **Non-Functional Requirements (FR ke baad, 1-by-1):**
 - [ ] **NFR-01 Latency budgets** (p50/p95 per scenario) · **NFR-02 Cost tracking & budgets** · **NFR-03 Rate-limit/reliability** · **NFR-04 Security/privacy (trace masking)** · **NFR-05 Scalability & 1000+ user isolation** · **NFR-06 Observability SLOs** · **NFR-07 CI/CD quality gates & coverage** · **NFR-08 Docs, demo & proposal package**
+
+### FR-06 Memory (Mem0, $0/local)
+
+- `MEM0_ENABLED=false` (default): deterministic LangGraph-store memory (`remember_preference` / `recall_about_user` / `forget_fact`) — CI/fake, no network, no cost.
+- `MEM0_ENABLED=true`: `mem0ai` provider (`src/safedesk/mem0_memory.py`) with Groq LLM (`MEM0_LLM_MODEL`) + local fastembed `sentence-transformers/all-MiniLM-L6-v2` (ONNX, downloaded once) + local Qdrant on-disk at `data/qdrant` + local history DB `data/mem0_history.db`. No paid vector DB, no card.
+- Auto-memory writer stores durable user facts; pre-run recall middleware injects relevant remembered preferences into the model request (not persisted into thread state).
+- Privacy: card-like numbers redacted before save; mem0 telemetry disabled (`MEM0_TELEMETRY=False`).
 
 ### Working Rules
 - No code change without user approval.

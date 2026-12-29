@@ -5,7 +5,7 @@ import streamlit as st
 from langgraph.types import Command
 
 from safedesk.agent import build_agent
-from safedesk.memory import facts
+from safedesk.memory import get_provider
 from safedesk.observability import (
     Trace,
     extract_trace_id,
@@ -54,8 +54,8 @@ def render_sidebar():
         st.rerun()
     st.sidebar.caption(f"thread: {st.session_state.thread_id}")
     st.sidebar.subheader("Memory")
-    for f in facts(state.store, user.user_id):
-        st.sidebar.write("- " + f["fact"])
+    for f in get_provider(state.store).list(user.user_id):
+        st.sidebar.write("- " + f)
     st.sidebar.subheader("Trace (last steps)")
     if trace.langfuse_trace_id:
         st.sidebar.caption(f"Langfuse trace_id: {trace.langfuse_trace_id}")

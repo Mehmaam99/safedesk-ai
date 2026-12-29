@@ -248,7 +248,7 @@ def test_04_multi_agent_and_isolation() -> None:
 # ---------------------------------------------------------------------------
 def test_05_memory_tools() -> None:
     section(
-        "TEST 05 - Long-term memory TOOLS: remember / recall / forget",
+        "TEST 05 - Long-term memory TOOLS: remember_preference / recall_about_user / forget_fact",
         "These tools run on the supervisor. Real LLM calls them from natural language; "
         "FakeModel has no regex for them, so we script the model's tool_calls through the real agent.",
     )
@@ -259,15 +259,15 @@ def test_05_memory_tools() -> None:
 
     steps = [
         ("Remember tool (1st time)",
-         {"name": "remember", "args": {"fact": "Preferred language is Urdu"}}, "Saved:"),
+         {"name": "remember_preference", "args": {"fact": "Preferred language is Urdu"}}, "Saved:"),
         ("Remember duplicate (dedup)",
-         {"name": "remember", "args": {"fact": "Preferred language is Urdu"}}, "Already known:"),
+         {"name": "remember_preference", "args": {"fact": "Preferred language is Urdu"}}, "Already known:"),
         ("Recall all",
-         {"name": "recall", "args": {}}, "Preferred language is Urdu"),
+         {"name": "recall_about_user", "args": {}}, "Preferred language is Urdu"),
         ("Forget about Urdu",
-         {"name": "forget", "args": {"about": "Urdu"}}, "Forgot 1 fact(s)"),
+         {"name": "forget_fact", "args": {"about": "Urdu"}}, "Forgot 1 fact(s)"),
         ("Recall after forget",
-         {"name": "recall", "args": {}}, "Nothing yet."),
+         {"name": "recall_about_user", "args": {}}, "Nothing yet."),
     ]
     for label, tc, expected in steps:
         sm.script.append(AIMessage(content="", tool_calls=[{**tc, "id": "call_" + uuid.uuid4().hex[:6]}]))
@@ -839,7 +839,7 @@ ALL_TESTS = {
     2: ("Booking & customer specialist + MCP tools", test_02_orders_specialist_mcp),
     3: ("Supervisor routing (5 prompts)", test_03_supervisor_single_routing),
     4: ("Multi-agent + context isolation", test_04_multi_agent_and_isolation),
-    5: ("Memory tools remember/recall/forget", test_05_memory_tools),
+    5: ("Memory tools remember_preference/recall_about_user/forget_fact", test_05_memory_tools),
     6: ("Auto-memory + PII + SQLite restart", test_06_auto_memory_and_sqlite),
     7: ("InputGuard allow/block/escalate/threshold", test_07_input_guard),
     8: ("OutputGuard secret withhold", test_08_output_guard),
