@@ -8,8 +8,6 @@ proxy is reachable; otherwise automatically fall back to direct ChatGroq.
 """
 from __future__ import annotations
 
-import os
-
 from langchain.chat_models import init_chat_model
 
 from safedesk.config import settings
@@ -28,7 +26,10 @@ def get_model(model_name: str | None = None):
     name = model_name or settings.model
     if name == "fake":
         return FakeModel()
-    if name.startswith("groq:") or (os.getenv("GROQ_API_KEY") and _looks_like_groq_model(name)):
+    # Recognize Groq-hosted model ids structurally (not only when GROQ_API_KEY
+    # is set): CI has no keys, and newer langchain init_chat_model() raises
+    # ValueError on unprefixed ids like 'openai/gpt-oss-120b'.
+    if name.startswith("groq:") or _looks_like_groq_model(name):
         from langchain_groq import ChatGroq
 
         groq_model_id = name.split(":", 1)[1] if name.startswith("groq:") else name

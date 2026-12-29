@@ -134,6 +134,20 @@ def test_get_model_routes_groq_via_gateway_when_enabled_and_reachable(monkeypatc
     assert m2.model_name == "strong"
 
 
+def test_get_model_groq_id_without_api_key_env_ci(monkeypatch):
+    """CI has no GROQ_API_KEY but Groq-hosted ids must not hit init_chat_model."""
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setattr(
+        models,
+        "settings",
+        dataclasses.replace(settings, use_litellm=True, groq_api_key=""),
+    )
+    monkeypatch.setattr(models, "is_gateway_reachable", lambda *a, **k: True)
+    m = models.get_model("openai/gpt-oss-120b")
+    assert isinstance(m, ChatOpenAI)
+    assert m.model_name == "strong"
+
+
 @pytest.mark.parametrize("use_litellm,reachable", [(True, False), (False, True)])
 def test_get_model_direct_groq_fallback(monkeypatch, use_litellm, reachable):
     monkeypatch.setenv("GROQ_API_KEY", "test-groq-key-not-real")
