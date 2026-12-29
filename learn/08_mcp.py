@@ -4,4 +4,4 @@ from safedesk.run import run_agent
 for s in mcp_status():
     print(s)
 print("tools:", [t.name for t in mcp_tools()])
-print(run_agent("What is the status of order #1042?"))
+print(run_agent("What is the next installment for booking B-102?"))

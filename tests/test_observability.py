@@ -8,14 +8,14 @@ def test_trace_records_model_and_tool_steps() -> None:
     trace = Trace()
     agent = build_agent(trace=trace)
     out = agent.invoke(
-        {"messages": [("user", "What is the refund window?")]},
+        {"messages": [("user", "What is the standard booking hold duration policy?")]},
         config={"configurable": {"thread_id": "t-trace"}},
         context=UserContext(user_id="u1"),
     )
-    assert "14 days" in str(out["messages"][-1].content)
+    assert "7 calendar days" in str(out["messages"][-1].content)
     kinds = {e["step"] for e in trace.events}
     assert "model" in kinds
-    assert "tool:ask_policy_agent" in kinds
+    assert "tool:ask_inventory_policy_agent" in kinds
 
 
 def test_traced_config_passthrough_without_langfuse() -> None:

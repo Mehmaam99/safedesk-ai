@@ -1,9 +1,14 @@
 from safedesk.run import run_agent
 
 
-def test_agent_uses_policy_tool() -> None:
-    assert "14 days" in run_agent("What is the refund window?")
+def test_agent_uses_policy_docs_tool() -> None:
+    ans = run_agent("What is the standard booking hold duration policy?", thread_id="t-policy")
+    assert "7 calendar days" in ans
+    assert "booking_hold_sop.md" in ans
 
 
-def test_agent_uses_calculator() -> None:
-    assert "102.00" in run_agent("Refund for 120 with 15% restocking fee?")
+def test_agent_uses_unit_price_plan_tool() -> None:
+    ans = run_agent("What is the payment plan for unit FH-5M-102?", thread_id="t-plan")
+    assert "4,500,000" in ans
+    assert "900,000" in ans
+    assert "300,000" in ans

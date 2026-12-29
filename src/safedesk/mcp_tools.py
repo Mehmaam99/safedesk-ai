@@ -16,7 +16,7 @@ from langchain_mcp_adapters.client import MultiServerMCPClient
 from safedesk.config import ROOT, settings
 
 GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/"
-DEFAULT_MCP_SERVERS = "propdesk_db,propdesk_docs,orders"
+DEFAULT_MCP_SERVERS = "propdesk_db,propdesk_docs"
 
 KNOWN_STDIO_SCRIPTS = {
     "propdesk_db": ROOT / "servers" / "inventory_booking_server.py",

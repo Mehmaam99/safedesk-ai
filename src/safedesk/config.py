@@ -34,7 +34,7 @@ class Settings:
     db_path: str = os.getenv("DB_PATH", "data/state.sqlite")
     propdesk_db_path: str = os.getenv("PROPDESK_DB_PATH", "data/propdesk.sqlite")
     propdesk_docs_dir: str = os.getenv("PROPDESK_DOCS_DIR", "data/propdesk_docs")
-    mcp_servers: str = os.getenv("MCP_SERVERS", "propdesk_db,propdesk_docs,orders")
+    mcp_servers: str = os.getenv("MCP_SERVERS", "propdesk_db,propdesk_docs")
     github_mcp_enabled: bool = _bool("GITHUB_MCP_ENABLED", False)
     github_token: str = os.getenv("GITHUB_TOKEN", "")
     guard_threshold: float = _float("GUARD_THRESHOLD", 0.5)

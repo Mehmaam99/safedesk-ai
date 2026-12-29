@@ -5,7 +5,7 @@ from safedesk.user_context import UserContext
 
 agent = build_agent()
 out = agent.invoke(
-    {"messages": [("user", "What is the refund window and status of order #1042?")]},
+    {"messages": [("user", "What is the standard booking hold duration policy and next installment for B-102?")]},
     config={"configurable": {"thread_id": "demo-multi"}},
     context=UserContext(user_id="u1"),
 )

@@ -55,7 +55,7 @@ def test_registry_selection_and_github_gate() -> None:
         "propdesk_db", "propdesk_docs",
     ]
     assert selected_server_names("") == [
-        "propdesk_db", "propdesk_docs", "orders",
+        "propdesk_db", "propdesk_docs",
     ]
 
     # GitHub requested but disabled / missing token -> clean disabled entry
@@ -100,7 +100,7 @@ def test_mcp_servers_connect_and_expose_expected_tools(mcp_bundle) -> None:
 
     expected = {
         "search_units", "get_unit_price_plan", "find_customer_by_name",
-        "get_booking", "get_installments",
+        "get_booking", "get_installments", "get_customer_bookings", "get_customer_notes",
         "list_policy_docs", "read_policy_doc", "search_policy_docs",
     }
     assert expected.issubset(tools.keys())
@@ -128,6 +128,12 @@ def test_mcp_db_tools_query_real_sqlite(mcp_bundle) -> None:
 
     cust = tools["find_customer_by_name"].invoke({"name": "Ali"})
     assert len(cust) == 1 and cust[0]["customer_id"] == "CU-101"
+
+    cbooks = tools["get_customer_bookings"].invoke({"customer_id": "CU-101"})
+    assert [b["booking_id"] for b in cbooks] == ["B-102"]
+
+    cnotes = tools["get_customer_notes"].invoke({"customer_id": "CU-101"})
+    assert len(cnotes) == 1 and "WhatsApp" in cnotes[0]["note"]
 
     missing = tools["get_booking"].invoke({"booking_id": "NOPE-99"})
     assert "error" in missing

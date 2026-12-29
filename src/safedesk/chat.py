@@ -5,7 +5,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from safedesk.models import get_model
 
-SYSTEM = "You are SafeDesk AI, a concise customer support assistant."
+SYSTEM = "You are PropDesk AI, a concise real-estate sales support assistant."
 
 
 def reply(user_text: str, history=None, model=None) -> str:

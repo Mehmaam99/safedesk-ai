@@ -8,6 +8,8 @@ from mcp.server.fastmcp import FastMCP
 
 from safedesk.propdesk_db import find_customers as db_find_customers
 from safedesk.propdesk_db import get_booking as db_get_booking
+from safedesk.propdesk_db import get_customer_bookings as db_get_customer_bookings
+from safedesk.propdesk_db import get_customer_notes as db_get_customer_notes
 from safedesk.propdesk_db import get_installments as db_list_installments
 from safedesk.propdesk_db import get_unit as db_get_unit
 from safedesk.propdesk_db import next_installment as db_next_installment
@@ -42,15 +44,17 @@ def search_units(
 @mcp.tool()
 def get_unit_price_plan(unit_id: str) -> dict:
     """Get exact unit price, booking amount and quarterly installment plan for a unit ID (e.g. FH-5M-102)."""
-    unit = db_get_unit(unit_id.strip())
+    unit = db_get_unit(unit_id.strip().upper())
     if not unit:
         return {"error": f"Unit not found: {unit_id}"}
     n = _quarter_count(unit)
     remaining = unit["price_pkr"] - unit["booking_amount_pkr"]
+    pct = round(unit["booking_amount_pkr"] * 100 / unit["price_pkr"])
     return {
         **unit,
         "payment_plan": {
             "down_payment_pkr": unit["booking_amount_pkr"],
+            "down_payment_pct": pct,
             "remaining_balance_pkr": remaining,
             "installment_count": n,
             "frequency": "quarterly",
@@ -90,6 +94,18 @@ def get_installments(booking_id: str) -> dict:
         "installments": db_list_installments(clean),
         "next_installment": db_next_installment(clean),
     }
+
+
+@mcp.tool()
+def get_customer_bookings(customer_id: str) -> list[dict]:
+    """List all bookings belonging to a customer_id (e.g. CU-101), newest first."""
+    return db_get_customer_bookings(customer_id.strip().upper())
+
+
+@mcp.tool()
+def get_customer_notes(customer_id: str) -> list[dict]:
+    """List saved internal notes for a customer_id (e.g. CU-101), newest first."""
+    return db_get_customer_notes(customer_id.strip().upper())
 
 
 if __name__ == "__main__":

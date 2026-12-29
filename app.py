@@ -1,4 +1,4 @@
-"""SafeDesk AI chat UI. Run: uv run streamlit run app.py"""
+"""PropDesk AI chat UI. Run: uv run streamlit run app.py"""
 import uuid
 
 import streamlit as st
@@ -10,8 +10,8 @@ from safedesk.observability import Trace, traced
 from safedesk.persistence import open_state
 from safedesk.user_context import UserContext
 
-st.set_page_config(page_title="SafeDesk AI")
-st.title("SafeDesk AI - Support Copilot")
+st.set_page_config(page_title="PropDesk AI")
+st.title("PropDesk AI - Sales & Booking Support")
 
 
 @st.cache_resource
@@ -86,7 +86,7 @@ render_messages()
 pending = st.session_state.get("pending_interrupt")
 if pending and handle_interrupt(pending):
     st.stop()
-elif prompt := st.chat_input("Ask about policies, orders, or refunds..."):
+elif prompt := st.chat_input("Ask about units, prices, installments, policies..."):
     st.chat_message("user").write(prompt)
     trace.events.clear()
     out = agent.invoke({"messages": [("user", prompt)]}, config=cfg, context=user)

@@ -226,3 +226,14 @@ def next_installment(
             (booking_id,),
         ).fetchone()
     return dict(row) if row else None
+
+
+def get_customer_notes(
+    customer_id: str, db_path: str | Path | None = None
+) -> list[dict]:
+    with connect(db_path) as conn:
+        return _rows(conn.execute(
+            "SELECT * FROM customer_notes WHERE customer_id = ? "
+            "ORDER BY created_at DESC, note_id",
+            (customer_id.strip().upper(),),
+        ))

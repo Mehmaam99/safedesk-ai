@@ -53,26 +53,50 @@ def _sections(text: str) -> list[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
+def _stem(word: str) -> str:
+    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    return word
+
+
+def _tokens(text: str) -> set[str]:
+    return {_stem(t) for t in re.findall(r"[a-z0-9]+", (text or "").lower())}
+
+
+_STOP_STEMS = {_stem(s) for s in STOPWORDS} | {"policy", "policies", "tell", "kya"}
+
+
 def search_docs(
     query: str,
     max_results: int = 4,
     docs_dir: str | Path | None = None,
 ) -> list[dict]:
-    """Deterministic section search ranked by matched query terms (no network)."""
-    terms = {t for t in re.findall(r"[a-z0-9]+", (query or "").lower())
-             if t not in STOPWORDS and len(t) > 1}
-    if not terms:
+    """Deterministic section search ranked by matched query terms (no network).
+
+    Title/filename matches weigh more than body-only mentions, and weak incidental
+    matches are dropped when strong title-matched sections exist.
+    """
+    qterms = {t for t in _tokens(query) if t not in _STOP_STEMS and len(t) > 1}
+    if not qterms:
         return []
     scored: list[tuple[int, str, str]] = []
     for meta in list_docs(docs_dir):
+        title_terms = _tokens(f"{meta['name']} {meta['title']}")
         text = read_doc(meta["name"], docs_dir)
         for section in _sections(text):
-            words = set(re.findall(r"[a-z0-9]+", section.lower()))
-            score = len(terms & words)
+            words = _tokens(section)
+            score = sum(
+                (4 if t in title_terms else 1) for t in (qterms & words)
+            )
             if score:
-                scored.append((-score, meta["name"], section))
-    scored.sort()
+                scored.append((score, meta["name"], section))
+    if not scored:
+        return []
+    top = max(s for s, _, _ in scored)
+    min_score = max(2, top * 0.5) if top >= 3 else 1
+    strong = [row for row in scored if row[0] >= min_score]
+    strong.sort(key=lambda r: (-r[0], r[1], r[2]))
     return [
-        {"doc_name": name, "score": -neg_score, "excerpt": section}
-        for neg_score, name, section in scored[:max(1, max_results)]
+        {"doc_name": name, "score": score, "excerpt": section}
+        for score, name, section in strong[:max(1, max_results)]
     ]

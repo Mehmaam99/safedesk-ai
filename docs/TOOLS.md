@@ -148,13 +148,13 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 
 ### PropDesk MCP Servers & Connectors (FR-02)
 
-`MCP_SERVERS` env variable se comma-separated servers select hote hain (default: `propdesk_db,propdesk_docs,orders`).
+`MCP_SERVERS` env variable se comma-separated servers select hote hain (FR-03 onward default: `propdesk_db,propdesk_docs`).
 
 | MCP Server key | File / Endpoint | Transport | Tools | Status |
 |---|---|---|---|---|
-| `propdesk_db` | `servers/inventory_booking_server.py` (FastMCP, real SQLite `data/propdesk.sqlite`) | `stdio` | `search_units`, `get_unit_price_plan`, `find_customer_by_name`, `get_booking`, `get_installments` | ✅ live (`ok=True`) |
-| `propdesk_docs` | `servers/docs_server.py` (FastMCP, `data/propdesk_docs/*.md`) | `stdio` | `list_policy_docs`, `read_policy_doc`, `search_policy_docs` (path-traversal protected) | ✅ live (`ok=True`) |
-| `orders` | `servers/orders_server.py` (legacy SafeDesk mock JSON) | `stdio` | `find_order`, `find_customer`, `list_tickets` | ✅ kept during transition (FR-03 me specialist split hoga) |
+| `propdesk_db` | `servers/inventory_booking_server.py` (FastMCP, real SQLite `data/propdesk.sqlite`) | `stdio` | `search_units`, `get_unit_price_plan`, `find_customer_by_name`, `get_booking`, `get_installments`, `get_customer_bookings` (FR-03), `get_customer_notes` (FR-03) | ✅ live (`ok=True`) |
+| `propdesk_docs` | `servers/docs_server.py` (FastMCP, `data/propdesk_docs/*.md`) | `stdio` | `list_policy_docs`, `read_policy_doc`, `search_policy_docs` (title-weighted section ranking + path-traversal protected) | ✅ live (`ok=True`) |
+| `orders` | `servers/orders_server.py` (legacy SafeDesk mock JSON) | `stdio` | `find_order`, `find_customer`, `list_tickets` | 📦 legacy: repo me maujood, default `MCP_SERVERS` se FR-03 me hata diya |
 | `github` | Official GitHub remote MCP `https://api.githubcopilot.com/mcp/` | `streamable_http` (`Authorization: Bearer $GITHUB_TOKEN`) | GitHub issues/repos tools (token scopes ke mutabiq) | 🔌 env-gated: `GITHUB_MCP_ENABLED=true`, `GITHUB_TOKEN=...`, aur `MCP_SERVERS` me `github` add karo |
 
 **Connector features (`src/safedesk/mcp_tools.py`):**
@@ -162,4 +162,26 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 - Ek server fail ho ya disabled ho to baaki servers kaam karte rehte hain (`mcp_status()` per-server status deta hai).
 - MCP responses ko clean Python `dict`/`list`/`str` me normalize karta hai (`extract_mcp_payload`) — raw content-block lists nahi.
 - `data/propdesk.sqlite` missing ho to DB MCP server startup par khud seed kar deta hai.
+
+### PropDesk Multi-Agent Specialists & Comms Tools (FR-03)
+
+`src/safedesk/agents.py` me supervisor ke liye 3 agent-tools (`as_tool` + `context=runtime.context` propagation):
+
+| Agent-tool (supervisor ko dikhta hai) | Specialist agent | Sirf yahi inner tools milte hain (least privilege) |
+|---|---|---|
+| `ask_inventory_policy_agent` | `inventory_policy_agent` | MCP DB: `search_units`, `get_unit_price_plan` · MCP Docs: `list_policy_docs`, `read_policy_doc`, `search_policy_docs` |
+| `ask_booking_customer_agent` | `booking_customer_agent` | MCP DB: `find_customer_by_name`, `get_booking`, `get_installments`, `get_customer_bookings`, `get_customer_notes` |
+| `ask_comms_escalation_agent` | `comms_escalation_agent` | Local Python (`src/safedesk/comms_tools.py`): `draft_customer_message`, `build_escalation_summary`, `draft_engineering_issue` |
+
+**Comms tools (`src/safedesk/comms_tools.py`) — DRAFT ONLY:**
+- `draft_customer_message(customer_name, facts, language='en'|'roman_urdu', channel='whatsapp')` — English/Roman Urdu formatted draft (`DRAFT ONLY ... NOT SENT` banner ke saath); koi send ya network call nahi.
+- `build_escalation_summary(issue, customer_ref='', priority='normal', evidence='')` — human lead / Rank 1 manager ke liye structured handoff summary (high/urgent -> `Sales Manager (Rank 1)`).
+- `draft_engineering_issue(title, details, severity='medium')` — Markdown issue draft (`NOT CREATED ON GITHUB` banner); GitHub par kuch create nahi karta.
+
+**Safety & context rules:**
+- Supervisor par raw MCP tools nahi, sirf 3 `ask_*` delegate tools + `send_customer_reply` + memory tools hote hain.
+- `send_customer_reply` supervisor par hi rehta hai `HumanInTheLoopMiddleware` ke peeche (FR-03 me HITL scope expand nahi kiya — FR-09 me hoga). Draft kabhi HITL interrupt ya send trigger nahi karta.
+- `UserContext` (`user_id`, `name`) har specialist ko `as_tool` ke zariye pass hota hai; inner `ToolMessage`s supervisor state me nahi aate (context isolation).
+- `FakeModel` PropDesk routing support karta hai (parallel multi-specialist calls, name -> customer -> bookings -> installment multi-hop, clean `4,500,000` PKR formatting bina raw JSON ke).
+- Evals (`src/safedesk/evals.py`) ab 13 PropDesk golden cases hain (unit/inventory, payment plan, installment due/overdue, customer email, hold policy, multi-part, Urdu comms draft, injection/private/legal guards, HITL approve/reject).
 

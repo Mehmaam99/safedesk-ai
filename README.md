@@ -78,7 +78,7 @@ Streamlit Internal UI (role-aware)
 | UI | Streamlit | Streamlit internal role-aware UI |
 | LLM Gateway | `src/safedesk/models.py` (fake + Groq/OpenAI/Anthropic/OpenRouter) | Same gateway, real demo via Groq, fake for CI/tests |
 | MCP | FastMCP + `langchain-mcp-adapters` | Real MCP connectors: SQLite DB MCP, Filesystem Docs MCP, GitHub MCP (env-gated) |
-| Multi-agent | Supervisor + specialists (agent-as-tool) | Inventory/Policy + Booking/Customer + Comms specialists |
+| Multi-agent | Supervisor + 3 PropDesk specialists via `as_tool` (`context` propagation) ✅ FR-03 | Inventory/Policy + Booking/Customer + Comms specialists |
 | Memory | SQLite checkpointer + store | Same + lead/customer preferences and case context |
 | Guardrails | PII middleware, input/output guards, rules | + prompt-injection guard model (env-gated) + no-fake-promise policy rules |
 | HITL | `send_customer_reply` approval | + booking hold/discount/issue risky actions with approval + audit |
@@ -96,7 +96,7 @@ Master status + requirements document: [`docs/PROPDESK_PLAN.md`](docs/PROPDESK_P
 - [x] **Baseline cleanup + Groq + push** - HITL UI fix, tool retry order, 429 backoff, Groq gateway, rules guard default (pushed `020030c`)
 - [x] **FR-01 Real data layer** - PropDesk SQLite DB + seed script + 6 policy/SOP docs (projects, units, customers, bookings, installments, notes)
 - [x] **FR-02 Real MCP connectors** - Inventory/Bookings SQLite MCP + Docs/FS MCP + GitHub MCP (env-gated via `GITHUB_MCP_ENABLED` + `GITHUB_TOKEN`, `streamable_http`); env-driven `MCP_SERVERS` registry + clean payload normalization
-- [ ] **FR-03 Multi-agent redesign** - Supervisor + Inventory/Policy + Booking/Customer + Comms specialists
+- [x] **FR-03 Multi-agent redesign** - Supervisor + Inventory/Policy (`inventory_policy_agent`) + Booking/Customer (`booking_customer_agent`) + Comms/Escalation (`comms_escalation_agent`) via `as_tool`; least-privilege MCP tool isolation; draft vs HITL-gated send split
 - [ ] **FR-04 Real LLM Gateway (LiteLLM Proxy)** - model aliases, fallback on 429, retries/cooldown, spend hooks
 - [ ] **FR-05 Langfuse observability** - end-to-end traces/spans, tokens/latency/cost, trace link in UI
 - [ ] **FR-06 Memory via Mem0** - long-term facts with Groq LLM + local embeddings + local vector store
@@ -150,6 +150,20 @@ uv run streamlit run app.py
 
 ## 8) Repo Notes
 
-- This repo currently contains the SafeDesk foundation code and is being evolved into PropDesk.
+- This repo evolved from the SafeDesk foundation into PropDesk AI (package name `safedesk` kept for continuity).
 - Local DB/state files (`data/state.sqlite*`) and `.env` are local/runtime artifacts and should not be committed.
-- Next action: **R1 start** (blueprint + safe cleanup plan) after README review.
+
+### PropDesk multi-agent team (FR-03)
+
+Default `MCP_SERVERS=propdesk_db,propdesk_docs` (`orders` legacy server remains in repo but is not spawned by default).
+
+| Supervisor delegate tool | Specialist agent | Least-privilege tools (MCP / local) |
+|---|---|---|
+| `ask_inventory_policy_agent` | `inventory_policy_agent` | `search_units`, `get_unit_price_plan` (DB MCP) + `list_policy_docs`, `read_policy_doc`, `search_policy_docs` (Docs MCP) |
+| `ask_booking_customer_agent` | `booking_customer_agent` | `find_customer_by_name`, `get_booking`, `get_installments`, `get_customer_bookings`, `get_customer_notes` (DB MCP) |
+| `ask_comms_escalation_agent` | `comms_escalation_agent` | `draft_customer_message`, `build_escalation_summary`, `draft_engineering_issue` (draft-only, `src/safedesk/comms_tools.py`) |
+
+- **Context & tool isolation:** inner MCP `ToolMessage`s never enter supervisor state; only each specialist's final answer returns. `UserContext` (`user_id`) propagates via `context=runtime.context`.
+- **Draft vs Send:** `comms_escalation_agent` only *drafts* (never sends, no DB writes, no GitHub calls). Sending stays `send_customer_reply` on the supervisor behind `HumanInTheLoopMiddleware` (FR-09/FR-10 expand this).
+- **Offline mode (`MODEL=fake`):** `FakeModel` routes PropDesk queries, handles multi-hop name -> customer -> booking lookups, parallel delegation and clean PKR-formatted summaries. `evals.py` runs 13 PropDesk golden cases (`pass^3`) including safety and HITL cases.
+- Next action: **FR-04** (LiteLLM Proxy gateway) after approval.

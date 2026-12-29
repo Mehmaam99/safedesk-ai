@@ -1,4 +1,13 @@
-"""Specialists wrapped as tools for the supervisor (agent-as-tool)."""
+"""PropDesk multi-agent team: PropDesk specialists wrapped as tools for the supervisor.
+
+Design (agent-as-tool):
+- Each specialist gets ONLY the tools its role needs (least-privilege context/tool
+  isolation): inventory_policy cannot read customer PII, booking_customer cannot
+  search inventory prices, comms_escalation can only draft text (no DB access).
+- Only each specialist's FINAL answer returns to the supervisor (inner tool
+  messages never enter supervisor state).
+- runtime.context (UserContext) is propagated unchanged into every sub-agent.
+"""
 from __future__ import annotations
 
 from langchain.agents import create_agent
@@ -10,17 +19,38 @@ from langchain.agents.middleware import (
 )
 from langchain.tools import ToolRuntime, tool
 
-from safedesk.mcp_tools import mcp_tools
+from safedesk.comms_tools import COMMS_TOOLS
+from safedesk.mcp_tools import mcp_tools_for
 from safedesk.middleware import guard_tools, tool_error_message
-from safedesk.prompts import ORDERS_AGENT_PROMPT, POLICY_AGENT_PROMPT
-from safedesk.tools import refund_calculator, search_policies
+from safedesk.prompts import (
+    BOOKING_CUSTOMER_PROMPT,
+    COMMS_ESCALATION_PROMPT,
+    INVENTORY_POLICY_PROMPT,
+)
 from safedesk.user_context import UserContext
+
+# Least-privilege tool allowlists (matched by tool name + MCP server origin)
+INVENTORY_DB_TOOLS = frozenset({"search_units", "get_unit_price_plan"})
+POLICY_DOC_TOOLS = frozenset({"list_policy_docs", "read_policy_doc", "search_policy_docs"})
+BOOKING_DB_TOOLS = frozenset({
+    "find_customer_by_name",
+    "get_booking",
+    "get_installments",
+    "get_customer_bookings",
+    "get_customer_notes",
+})
+
+DELEGATE_TOOLS = {
+    "inventory_policy": "ask_inventory_policy_agent",
+    "booking_customer": "ask_booking_customer_agent",
+    "comms_escalation": "ask_comms_escalation_agent",
+}
 
 
 def small_harness():
-    """Light runtime harness for specialists."""
+    """Light runtime harness for specialists (bounded, retry-safe)."""
     return [
-        ModelCallLimitMiddleware(run_limit=5),
+        ModelCallLimitMiddleware(run_limit=8),
         ModelRetryMiddleware(max_retries=2),
         ToolErrorMiddleware(tool_error_message),
         ToolRetryMiddleware(max_retries=1, retry_on=(ConnectionError, TimeoutError),
@@ -40,12 +70,39 @@ def specialist(model, name: str, prompt: str, tools: list):
     )
 
 
-def specialists(model) -> dict:
+def _pick(db_names: set[str] | frozenset[str], doc_names: frozenset[str] = frozenset()) -> list:
+    db_tools = mcp_tools_for(["propdesk_db"])
+    doc_tools = mcp_tools_for(["propdesk_docs"])
+    return (
+        [t for t in db_tools if t.name in db_names]
+        + [t for t in doc_tools if t.name in doc_names]
+    )
+
+
+def specialist_tool_map() -> dict[str, list]:
+    """Least-privilege tool lists per specialist (also used by tests/docs)."""
     return {
-        "policy": specialist(model, "policy_agent", POLICY_AGENT_PROMPT,
-                            [search_policies, refund_calculator]),
-        "orders": specialist(model, "orders_agent", ORDERS_AGENT_PROMPT,
-                            mcp_tools()),
+        "inventory_policy": _pick(INVENTORY_DB_TOOLS, POLICY_DOC_TOOLS),
+        "booking_customer": _pick(BOOKING_DB_TOOLS),
+        "comms_escalation": list(COMMS_TOOLS),
+    }
+
+
+def specialists(model) -> dict:
+    tmap = specialist_tool_map()
+    return {
+        "inventory_policy": specialist(
+            model, "inventory_policy_agent", INVENTORY_POLICY_PROMPT,
+            tmap["inventory_policy"],
+        ),
+        "booking_customer": specialist(
+            model, "booking_customer_agent", BOOKING_CUSTOMER_PROMPT,
+            tmap["booking_customer"],
+        ),
+        "comms_escalation": specialist(
+            model, "comms_escalation_agent", COMMS_ESCALATION_PROMPT,
+            tmap["comms_escalation"],
+        ),
     }
 
 
@@ -64,8 +121,24 @@ def as_tool(agent, name: str, description: str):
 def team(model) -> list:
     s = specialists(model)
     return [
-        as_tool(s["policy"], "ask_policy_agent",
-                "Policy questions: refund window/fee, shipping, warranty, policy math."),
-        as_tool(s["orders"], "ask_orders_agent",
-                "Order status, customer lookup (name/email/phone), support tickets."),
+        as_tool(
+            s["inventory_policy"],
+            DELEGATE_TOOLS["inventory_policy"],
+            "Units availability, marla/plot/apartment prices, payment plans, and "
+            "policy/SOP questions (refund deductions, hold duration, discount rules, "
+            "possession/handover policy).",
+        ),
+        as_tool(
+            s["booking_customer"],
+            DELEGATE_TOOLS["booking_customer"],
+            "Bookings (B-102), installments/due dates/overdue, customer lookup by "
+            "name or ID (CU-101), contact details and customer notes.",
+        ),
+        as_tool(
+            s["comms_escalation"],
+            DELEGATE_TOOLS["comms_escalation"],
+            "Draft customer WhatsApp/SMS/email messages (English or Roman Urdu), "
+            "draft escalation summaries for human leads, and draft GitHub/engineering "
+            "issues. Draft only — never sends.",
+        ),
     ]
