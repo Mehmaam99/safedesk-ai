@@ -36,3 +36,5 @@ data/state.sqlite-*
 
 # Streamlit
 .streamlit/secrets.toml
+
+*.log

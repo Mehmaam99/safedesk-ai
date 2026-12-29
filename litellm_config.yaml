@@ -1,0 +1,46 @@
+# PropDesk AI — LiteLLM Proxy config (FR-04)
+# Run locally (isolated from app mcp<2 env):
+#   uv tool run --from "litellm[proxy]==1.115.1" litellm --config litellm_config.yaml --host 127.0.0.1 --port 4000
+#   (or: powershell -ExecutionPolicy Bypass -File scripts/start_gateway.ps1)
+
+general_settings:
+  # LiteLLM 1.115+ refuses to start without a master key. Set LITELLM_MASTER_KEY in .env.
+  master_key: os.environ/LITELLM_MASTER_KEY
+
+model_list:
+  # primary: fast/cheap default -> Groq gpt-oss-20b
+  - model_name: primary
+    litellm_params:
+      model: groq/openai/gpt-oss-20b
+      api_key: os.environ/GROQ_API_KEY
+
+  # strong: higher-quality / fallback -> Groq gpt-oss-120b
+  - model_name: strong
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
+
+router_settings:
+  # Bidirectional fallback: primary down/429 -> strong, strong 429 -> primary
+  fallbacks:
+    - primary: ["strong"]
+    - strong: ["primary"]
+  num_retries: 1
+  retry_after: 2
+  timeout: 60
+  cooldown_time: 60
+  # Cool down a failing deployment quickly (e.g. 429 RPM or daily 100 RPD exhausted)
+  # instead of hammering it on every user request.
+  allowed_fails: 1
+  routing_strategy: simple-shuffle
+
+litellm_settings:
+  drop_params: true
+  num_retries: 1
+  request_timeout: 60
+  # FR-05 will enable Langfuse callback only when langfuse is installed in the
+  # gateway environment AND LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY are set.
+  # Uncomment in FR-05 when keys are present:
+  # success_callback: ["langfuse"]
+
+# No master_key / database_url: binds to 127.0.0.1 only (local dev, no Prisma/Postgres needed).

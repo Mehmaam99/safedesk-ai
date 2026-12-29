@@ -46,6 +46,13 @@ class Settings:
     langfuse_public_key: str = os.getenv("LANGFUSE_PUBLIC_KEY", "")
     langfuse_secret_key: str = os.getenv("LANGFUSE_SECRET_KEY", "")
     langfuse_base_url: str = os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
+    use_litellm: bool = _bool("USE_LITELLM", True)
+    litellm_base_url: str = os.getenv("LITELLM_BASE_URL", "http://127.0.0.1:4000/v1")
+    litellm_master_key: str = os.getenv("LITELLM_MASTER_KEY", "")
+    litellm_api_key: str = (
+        os.getenv("LITELLM_API_KEY") or os.getenv("LITELLM_MASTER_KEY", "")
+    )
+    litellm_langfuse_enabled: bool = _bool("LITELLM_LANGFUSE_ENABLED", False)
 
     @property
     def langfuse_enabled(self) -> bool:

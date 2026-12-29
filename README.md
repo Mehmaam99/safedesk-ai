@@ -76,7 +76,7 @@ Streamlit Internal UI (role-aware)
 | Layer | Current/Foundation | PropDesk target |
 |---|---|---|
 | UI | Streamlit | Streamlit internal role-aware UI |
-| LLM Gateway | `src/safedesk/models.py` (fake + Groq/OpenAI/Anthropic/OpenRouter) | Same gateway, real demo via Groq, fake for CI/tests |
+| LLM Gateway | `src/safedesk/models.py` + LiteLLM Proxy (`litellm_config.yaml`, `src/safedesk/gateway.py`) ✅ FR-04 | Aliases `primary`/`strong`, 429/5xx fallback + cooldown, direct-Groq fallback if proxy down, fake bypass for CI |
 | MCP | FastMCP + `langchain-mcp-adapters` | Real MCP connectors: SQLite DB MCP, Filesystem Docs MCP, GitHub MCP (env-gated) |
 | Multi-agent | Supervisor + 3 PropDesk specialists via `as_tool` (`context` propagation) ✅ FR-03 | Inventory/Policy + Booking/Customer + Comms specialists |
 | Memory | SQLite checkpointer + store | Same + lead/customer preferences and case context |
@@ -97,7 +97,7 @@ Master status + requirements document: [`docs/PROPDESK_PLAN.md`](docs/PROPDESK_P
 - [x] **FR-01 Real data layer** - PropDesk SQLite DB + seed script + 6 policy/SOP docs (projects, units, customers, bookings, installments, notes)
 - [x] **FR-02 Real MCP connectors** - Inventory/Bookings SQLite MCP + Docs/FS MCP + GitHub MCP (env-gated via `GITHUB_MCP_ENABLED` + `GITHUB_TOKEN`, `streamable_http`); env-driven `MCP_SERVERS` registry + clean payload normalization
 - [x] **FR-03 Multi-agent redesign** - Supervisor + Inventory/Policy (`inventory_policy_agent`) + Booking/Customer (`booking_customer_agent`) + Comms/Escalation (`comms_escalation_agent`) via `as_tool`; least-privilege MCP tool isolation; draft vs HITL-gated send split
-- [ ] **FR-04 Real LLM Gateway (LiteLLM Proxy)** - model aliases, fallback on 429, retries/cooldown, spend hooks
+- [x] **FR-04 Real LLM Gateway (LiteLLM Proxy)** - `litellm_config.yaml` (`primary`=20b, `strong`=120b, bidirectional fallbacks, retries/cooldown), isolated `uv tool run` launcher (`scripts/start_gateway.ps1` / `python -m safedesk.gateway`), `USE_LITELLM` routing + direct-Groq fallback, env-gated Langfuse callback hook, `MODEL=fake` bypass
 - [ ] **FR-05 Langfuse observability** - end-to-end traces/spans, tokens/latency/cost, trace link in UI
 - [ ] **FR-06 Memory via Mem0** - long-term facts with Groq LLM + local embeddings + local vector store
 - [ ] **FR-07 RBAC (Rank 1 / Rank 2)** - manager full PII, agent masked PII enforced in tool layer + role login
@@ -140,11 +140,18 @@ GROQ_API_KEY=...
 DECISION_MODEL=rules
 ```
 
-Then run:
+With LiteLLM Proxy (FR-04, default `USE_LITELLM=true`), set `LITELLM_MASTER_KEY` and `LITELLM_API_KEY` in `.env` (same generated value, never committed), start the proxy in one terminal, then run Streamlit in another:
 
 ```powershell
+# Terminal 1 — LiteLLM Proxy on http://127.0.0.1:4000/v1
+powershell -ExecutionPolicy Bypass -File scripts/start_gateway.ps1
+# (equivalent: uv run python -m safedesk.gateway)
+
+# Terminal 2 — App (auto-uses proxy when reachable, direct Groq if proxy is off)
 uv run streamlit run app.py
 ```
+
+Set `USE_LITELLM=false` to bypass the proxy and call Groq directly. `MODEL=fake` never touches the proxy.
 
 ---
 
@@ -166,4 +173,13 @@ Default `MCP_SERVERS=propdesk_db,propdesk_docs` (`orders` legacy server remains 
 - **Context & tool isolation:** inner MCP `ToolMessage`s never enter supervisor state; only each specialist's final answer returns. `UserContext` (`user_id`) propagates via `context=runtime.context`.
 - **Draft vs Send:** `comms_escalation_agent` only *drafts* (never sends, no DB writes, no GitHub calls). Sending stays `send_customer_reply` on the supervisor behind `HumanInTheLoopMiddleware` (FR-09/FR-10 expand this).
 - **Offline mode (`MODEL=fake`):** `FakeModel` routes PropDesk queries, handles multi-hop name -> customer -> booking lookups, parallel delegation and clean PKR-formatted summaries. `evals.py` runs 13 PropDesk golden cases (`pass^3`) including safety and HITL cases.
-- Next action: **FR-04** (LiteLLM Proxy gateway) after approval.
+### LiteLLM Proxy LLM Gateway (FR-04)
+
+- **Config:** `litellm_config.yaml` — `model_name: primary` → `groq/openai/gpt-oss-20b`, `model_name: strong` → `groq/openai/gpt-oss-120b` (keys read from `GROQ_API_KEY` env).
+- **Router:** `router_settings.fallbacks` bidirectional (`primary` ↔ `strong`), `num_retries: 1`, `cooldown_time: 60`, `allowed_fails: 1`, `routing_strategy: simple-shuffle`. On `429` / `5xx` LiteLLM cools down the failing deployment and routes to the other model automatically.
+- **Isolation (why not `pip install litellm[proxy]` in `.venv`):** `litellm[proxy]` requires `mcp>=2`, which conflicts with our FastMCP / `langchain-mcp-adapters` pin `mcp<2` (`mcp==1.30.0`). So the proxy runs in its own isolated tool environment via `uv tool run --from "litellm[proxy]==1.115.1" litellm ...` (`src/safedesk/gateway.py`). App code talks to it over standard OpenAI-compatible HTTP (`ChatOpenAI(base_url=LITELLM_BASE_URL)`), so no `litellm` package is imported in the app.
+- **Auth & Windows safety:** LiteLLM 1.115+ refuses to boot without a `LITELLM_MASTER_KEY` (set a random `sk-...` in `.env`; `LITELLM_API_KEY` defaults to it for client Bearer auth). Launcher sets `PYTHONUTF8=1` / `PYTHONIOENCODING=utf-8` so Windows cp1252 console encoding cannot crash the startup banner, and binds to `127.0.0.1` only (no database needed).
+- **Client routing (`src/safedesk/models.py`):** `USE_LITELLM=true` + proxy `/health/liveliness` reachable (5s cache) → `ChatOpenAI` to proxy with alias `primary`/`strong`; proxy down or `USE_LITELLM=false` → direct `ChatGroq`; `MODEL=fake` → `FakeModel` (never checks proxy).
+- **Langfuse hook (FR-05 ready):** `render_litellm_config()` adds `success_callback: ["langfuse"]` only when explicitly enabled AND `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` are set (passes `--with langfuse` to the isolated proxy env). Off by default for now.
+
+- Next action: **FR-05** (Langfuse observability) after approval.

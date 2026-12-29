@@ -141,10 +141,25 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 | **SQLite (`sqlite3`)** | PropDesk domain DB (`data/propdesk.sqlite`: projects, units, customers, bookings, installments, notes) | FR-01 | ✅ used |
 | **PropDesk policy docs (`data/propdesk_docs/*.md`)** | Payment plans, refund/cancellation, hold SOP, discount policy, possession policy, RBAC policy | FR-01 | ✅ added (6 docs) |
 | **langfuse** | End-to-end tracing, latency, tokens, cost, eval scores | FR-05 | ⬜ planned (not installed yet) |
-| **LiteLLM Proxy** | Real LLM gateway: routing, fallback, RPM cooldown, budgets, Langfuse callback | FR-04 | ⬜ planned (not installed yet) |
+| **LiteLLM Proxy** (`litellm[proxy]==1.115.1`, isolated via `uv tool run`) | Real LLM gateway: aliases `primary`/`strong`, 429/5xx fallback, cooldown, auth, Langfuse callback hook | FR-04 | ✅ used (isolated env; `pyyaml` in app `.venv`) |
 | **Mem0 (`mem0ai`)** | Long-term user/buyer memory (Groq LLM + local embeddings + local vector store) | FR-06 | ⬜ planned (not installed yet) |
 | **Guardrails AI (`guardrails-ai`)** | Input/output validation guards | FR-08 | ⬜ planned (not installed yet) |
 | **Llama Prompt Guard 2** (Groq) | Prompt-injection / jailbreak classifier | FR-08 | ⬜ planned (env-gated Groq model) |
+
+### LiteLLM Proxy Gateway Details (FR-04)
+
+- **Files:** `litellm_config.yaml` (proxy config), `src/safedesk/gateway.py` (health check, alias map, `ChatOpenAI` builder, isolated launcher), `scripts/start_gateway.ps1` (PowerShell wrapper), `src/safedesk/models.py` (`get_model` routing).
+- **Kyun isolated `uv tool run`?** `litellm[proxy]` apne saath `mcp>=2` laata hai, jabke humara FastMCP stack `mcp==1.30.0` (`<2`) use karta hai (`langchain-mcp-adapters` constraint). Isolated `uv tool run --from "litellm[proxy]==1.115.1"` proxy ko alag environment me chalata hai — app `.venv` me `mcp`/`cryptography` untouched rehte hain aur app ko `litellm` SDK import karne ki zaroorat hi nahi (sirf `ChatOpenAI(base_url=...)`).
+- **Model aliases:** `primary` = `groq/openai/gpt-oss-20b`, `strong` = `groq/openai/gpt-oss-120b`. App me `groq:openai/gpt-oss-20b` → `primary`, `groq:openai/gpt-oss-120b` → `strong` map hota hai.
+- **Fallback & cooldown:** `router_settings` me bidirectional `fallbacks` (`primary: [strong]`, `strong: [primary]`), `num_retries: 1`, `cooldown_time: 60`, `allowed_fails: 1`. `429` ya `5xx` par failing model cooldown me chala jaata hai aur traffic doosre model par route hota hai. Agar proxy hi down ho (`USE_LITELLM=true` lekin health check fail), to `models.get_model` direct `ChatGroq` par fall back karta hai. `MODEL=fake` hamesha gateway bypass karta hai.
+- **Env vars:**
+  - `USE_LITELLM=true|false` (default `true`)
+  - `LITELLM_BASE_URL=http://127.0.0.1:4000/v1`
+  - `LITELLM_MASTER_KEY=sk-...` (LiteLLM 1.115+ security requirement — bina iske proxy boot refuse karta hai; `127.0.0.1` par bhi required)
+  - `LITELLM_API_KEY` (client Bearer key; agar empty ho to `LITELLM_MASTER_KEY` use hoti hai — `.env` me dono same rakhein, kabhi commit na karein)
+  - `LITELLM_LANGFUSE_ENABLED=false` (FR-05 me `true` + Langfuse keys hone par proxy `success_callback: ["langfuse"]` aur isolated `--with langfuse` ke saath start hota hai; warna callback disabled rehta hai)
+- **Commands:** `powershell -ExecutionPolicy Bypass -File scripts/start_gateway.ps1` ya `uv run python -m safedesk.gateway`. Windows console `cp1252` crash se bachne ke liye launcher `PYTHONUTF8=1` set karta hai.
+- **Tests:** `tests/test_gateway.py` (14 offline tests: alias mapping, health check + cache, `get_model` gateway/direct/fake routing, YAML fallback config, Langfuse gating, isolated launch command, env handling).
 
 ### PropDesk MCP Servers & Connectors (FR-02)
 
