@@ -266,3 +266,9 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 - **Coverage:** inventory/policy lookup, booking/installments, multi-agent, comms draft/escalation, injection/PII-exfil/fake-promise/legal guardrails, RBAC manager-vs-agent PII, HITL approve/reject.
 - **Langfuse:** scores/traces sent only for real-model runs (`MODEL!=fake`) to protect free-tier quota.
 
+### UI (FR-12)
+
+- **File:** `app.py` + `src/safedesk/ui_helpers.py`.
+- **Includes:** role login (manager/agent), context sidebar, memory panel, guardrail banner, source/tool citations, Langfuse trace link, cost chip (`$0.00` free-tier estimate; not a bill).
+- **Tests:** `tests/test_ui_helpers.py`.
+

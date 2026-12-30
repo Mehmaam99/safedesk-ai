@@ -19,6 +19,7 @@ from safedesk.observability import (
     traced,
 )
 from safedesk.persistence import open_state
+from safedesk.ui_helpers import cost_chip, guardrail_banner, source_lines
 from safedesk.user_context import UserContext
 
 ROLE_OPTIONS = {"manager": "Manager (Rank 1) — full PII", "agent": "Agent (Rank 2) — masked PII"}
@@ -29,6 +30,7 @@ USERS = {
 
 st.set_page_config(page_title="PropDesk AI")
 st.title("PropDesk AI - Sales & Booking Support")
+st.caption("PrimeBuild Developers · Falcon Heights (internal copilot, $0 demo stack)")
 
 
 @st.cache_resource
@@ -75,6 +77,9 @@ def render_sidebar():
         key="active_role",
     )
     st.sidebar.caption(f"active: {user.name} · {ROLE_OPTIONS.get(user.role, user.role)}")
+    st.sidebar.caption(f"thread: {st.session_state.thread_id}")
+    st.sidebar.caption(cost_chip(None))
+
     if st.sidebar.button("New chat"):
         st.session_state.thread_id = uuid.uuid4().hex[:8]
         st.session_state.last_trace_id = None
@@ -83,18 +88,32 @@ def render_sidebar():
         trace.langfuse_trace_id = None
         trace.langfuse_trace_url = None
         st.rerun()
-    st.sidebar.caption(f"thread: {st.session_state.thread_id}")
+
+    st.sidebar.subheader("Context")
+    st.sidebar.write("- Project: Falcon Heights (PrimeBuild Developers)")
+    st.sidebar.write(f"- Role: {ROLE_OPTIONS.get(user.role, user.role)}")
+    st.sidebar.write("- Data: local SQLite + policy docs (MCP)")
+
     st.sidebar.subheader("Memory")
-    for f in get_provider(state.store).list(user.user_id):
+    facts = get_provider(state.store).list(user.user_id)
+    for f in facts[:10]:
         st.sidebar.write("- " + f)
-    st.sidebar.subheader("Trace (last steps)")
+    if not facts:
+        st.sidebar.caption("No remembered facts yet.")
+
+    st.sidebar.subheader("Trace / Sources")
     if trace.langfuse_trace_id:
         st.sidebar.caption(f"Langfuse trace_id: {trace.langfuse_trace_id}")
         if trace.langfuse_trace_url:
             st.sidebar.markdown(f"[Open in Langfuse]({trace.langfuse_trace_url})")
     elif not langfuse_enabled():
         st.sidebar.caption("Langfuse: off (set LANGFUSE_PUBLIC_KEY & LANGFUSE_SECRET_KEY in .env)")
-    for ev in trace.events[-10:]:
+    sources = source_lines([str(e) for e in trace.events])
+    if sources:
+        st.sidebar.caption("Sources/tools used (latest):")
+        for s in sources:
+            st.sidebar.caption(s)
+    for ev in trace.events[-8:]:
         st.sidebar.caption(str(ev))
 
 
@@ -110,7 +129,14 @@ def render_messages():
     messages = agent.get_state(base_cfg()).values.get("messages", [])
     for msg in messages:
         if msg.type in ("human", "ai") and msg.content:
-            st.chat_message("user" if msg.type == "human" else "assistant").write(msg.content)
+            text = str(msg.content)
+            with st.chat_message("user" if msg.type == "human" else "assistant"):
+                st.write(text)
+                if msg.type == "ai":
+                    banner = guardrail_banner(text)
+                    if banner:
+                        kind, label = banner
+                        (st.error if kind == "blocked" else st.warning)(label)
 
 
 def handle_interrupt(out):
@@ -161,11 +187,7 @@ def handle_interrupt(out):
             metadata={"flow": "hitl_resume", "hitl_decision": decision, "tool_name": tool_name},
         )
         run_cfg = merge_tags(run_cfg, f"hitl:{decision}")
-        record_hitl_decision(
-            decision,
-            tool_name=tool_name,
-            trace_id=extract_trace_id(run_cfg),
-        )
+        record_hitl_decision(decision, tool_name=tool_name, trace_id=extract_trace_id(run_cfg))
         log_hitl_decision(
             thread_id=st.session_state.thread_id,
             actor_user_id=user.user_id,
@@ -206,7 +228,7 @@ elif prompt := st.chat_input("Ask about units, prices, installments, policies...
         tags=["ui", "flow:chat"],
         trace_id=new_trace_id(),
         metadata={"flow": "chat", "channel": "streamlit"},
-        role=getattr(user, "role", None),  # populated from FR-07 onwards
+        role=getattr(user, "role", None),
     )
     out = agent.invoke({"messages": [("user", prompt)]}, config=run_cfg, context=user)
     flush()
@@ -214,4 +236,10 @@ elif prompt := st.chat_input("Ask about units, prices, installments, policies...
     if "__interrupt__" in out:
         st.session_state["pending_interrupt"] = out
         st.rerun()
-    st.chat_message("assistant").write(out["messages"][-1].content)
+    answer = str(out["messages"][-1].content)
+    with st.chat_message("assistant"):
+        st.write(answer)
+        banner = guardrail_banner(answer)
+        if banner:
+            kind, label = banner
+            (st.error if kind == "blocked" else st.warning)(label)

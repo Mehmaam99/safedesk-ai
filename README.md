@@ -2,7 +2,7 @@
 
 PropDesk AI is an internal-team copilot for real-estate developers/builders (sales, booking, and support ops). It helps staff answer buyer questions using verified project data, booking records, and policy docs, then drafts safe replies/actions for human approval.
 
-> Status: **PropDesk pivot locked (blueprint phase).** The existing SafeDesk foundation (agent, MCP, memory, guardrails, HITL, tracing, evals, CI) is being evolved into PropDesk. No risky logic rewrite in one shot - we will build in small approved phases.
+> Status: **FR-01..FR-12 complete ($0 stack).** The SafeDesk foundation was evolved into PropDesk in small approved phases (MCP, multi-agent, LiteLLM, Langfuse, Mem0, RBAC, guardrails, HITL+audit, dry-run connectors, evals, UI). NFRs next (one-by-one).
 
 ---
 
@@ -105,7 +105,7 @@ Master status + requirements document: [`docs/PROPDESK_PLAN.md`](docs/PROPDESK_P
 - [x] **FR-09 HITL risky actions + audit log** - send reply, hold unit, discount, escalation approval + SQLite audit table
 - [x] **FR-10 Outbound connectors** - real WhatsApp/email/GitHub send adapters (dry-run default)
 - [x] **FR-11 PropDesk evals + Langfuse scores** - 25 golden cases (quality + safety + RBAC + HITL), CI gate
-- [ ] **FR-12 Internal UI polish** - role login, context sidebar, citations, guardrail banner, Langfuse link, cost chip
+- [x] **FR-12 Internal UI polish** - role login, context sidebar, citations, guardrail banner, Langfuse link, cost chip
 
 **Non-Functional Requirements (FR ke baad, 1-by-1):**
 - [ ] **NFR-01 Latency budgets** (p50/p95 per scenario) · **NFR-02 Cost tracking & budgets** · **NFR-03 Rate-limit/reliability** · **NFR-04 Security/privacy (trace masking)** · **NFR-05 Scalability & 1000+ user isolation** · **NFR-06 Observability SLOs** · **NFR-07 CI/CD quality gates & coverage** · **NFR-08 Docs, demo & proposal package**
