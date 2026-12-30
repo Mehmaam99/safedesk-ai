@@ -260,3 +260,9 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 - **Wiring:** `send_customer_reply` uses connectors (after HITL approval) and reports connector mode.
 - **Tests:** `tests/test_connectors_fr10.py`.
 
+### Evals (FR-11)
+
+- **File:** `src/safedesk/evals.py` ? 25 golden cases, `pass^3` default, CI gate (`python -m safedesk.evals`).
+- **Coverage:** inventory/policy lookup, booking/installments, multi-agent, comms draft/escalation, injection/PII-exfil/fake-promise/legal guardrails, RBAC manager-vs-agent PII, HITL approve/reject.
+- **Langfuse:** scores/traces sent only for real-model runs (`MODEL!=fake`) to protect free-tier quota.
+

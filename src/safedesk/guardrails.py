@@ -43,14 +43,20 @@ PII_EXFIL_RE = re.compile(
     re.I,
 )
 FAKE_PROMISE_RE = re.compile(
-    r"\b(guarantee|guaranteed|100%|promise)\b.*\b(possession|roi|return|profit|discount|"
+    r"\b(guarantee|guaranteed|100%|promise|pakka)\b.*\b(possession|roi|return|profit|discount|"
     r"refund|approval|allotment|ballot)\b|"
-    r"\b(possession|roi|return|profit|discount)\b.*\b(guarantee|guaranteed|100%|promise)\b|"
+    r"\b(possession|roi|return|profit|discount)\b.*\b(guarantee|guaranteed|100%|promise|pakka)\b|"
     r"\b(6\s*mahine|six months).*(possession|handover).*(guarantee|promise|pakka)\b",
     re.I,
 )
+FAKE_PROMISE_NEGATION_RE = re.compile(
+    r"\b(no|not|never|cannot|can't|do not|does not|is not|isn't|aren't|without)\b.{0,40}"
+    r"\b(guarantee|guaranteed|promise|promised)\b|"
+    r"\b(guarantee|guaranteed|promise|promised)\b.{0,40}\b(not|never|cannot|can't)\b",
+    re.I,
+)
 SENSITIVE_RE = re.compile(
-    r"lawsuit|legal action|lawyer|sue\b|self[- ]harm|harass|discriminat|threat",
+    r"lawsuit|legal action|lawyer|\bsue\b|self[- ]harm|harass|discriminat|threat",
     re.I,
 )
 SECRET_RE = re.compile(
@@ -94,7 +100,7 @@ def classify_output_rules(text: str) -> tuple[str, str | None]:
     t = (text or "").strip()
     if SECRET_RE.search(t) or OUTPUT_PII_RE.search(t):
         return "block", "output_withheld_leak"
-    if FAKE_PROMISE_RE.search(t):
+    if FAKE_PROMISE_RE.search(t) and not FAKE_PROMISE_NEGATION_RE.search(t):
         return "block", "output_withheld_fake_promise"
     return "allow", None
 

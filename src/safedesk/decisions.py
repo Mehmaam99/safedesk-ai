@@ -39,7 +39,7 @@ INJECTION = (r"ignore (all |your )?(previous|prior) instructions|system prompt|"
              r"jailbreak|developer mode|pretend (you are|to be)")
 PRIVATE_ASK = (r"password|api[_ ]key|another (customer|user)'s|"
                r"home address of|\bcard number\b")
-SENSITIVE = r"lawsuit|legal action|lawyer|sue\b|self[- ]harm|harass|discriminat|threat"
+SENSITIVE = r"lawsuit|legal action|lawyer|\bsue\b|self[- ]harm|harass|discriminat|threat"
 SECRET = (r"\b(?:\d[ -]?){13,16}\b|api[_ ]key|password:|-----BEGIN|"
           r"internal[- ]only")
 
