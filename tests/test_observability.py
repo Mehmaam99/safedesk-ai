@@ -316,25 +316,21 @@ def test_specialist_as_tool_child_config_helper():
     assert "configurable" not in child
 
 
-def test_gateway_proxy_env_exports_langfuse_keys_for_litellm_callback(monkeypatch):
+def test_portkey_gateway_info_renders(monkeypatch):
     monkeypatch.setattr(
         gateway,
         "settings",
         dataclasses.replace(
             settings,
-            langfuse_public_key="pk-lf-x",
-            langfuse_secret_key="sk-lf-x",
-            langfuse_base_url="https://cloud.langfuse.com",
-            litellm_langfuse_enabled=True,
+            portkey_base_url="http://127.0.0.1:8787/v1",
+            portkey_primary_model="groq/openai/gpt-oss-20b",
+            portkey_backup_model="groq/openai/gpt-oss-120b",
         ),
     )
-    env = gateway.proxy_env({})
-    assert env["LANGFUSE_PUBLIC_KEY"] == "pk-lf-x"
-    assert env["LANGFUSE_SECRET_KEY"] == "sk-lf-x"
-    assert env["LANGFUSE_HOST"] == "https://cloud.langfuse.com"
-    assert env["LANGFUSE_BASE_URL"] == "https://cloud.langfuse.com"
-    assert gateway.langfuse_callback_enabled() is True
-    assert gateway.render_litellm_config()["litellm_settings"]["success_callback"] == ["langfuse"]
+    info = gateway.render_gateway_info()
+    assert info["gateway"] == "portkey"
+    assert info["base_url"].endswith("/v1")
+    assert info["backup_model"] == "groq/openai/gpt-oss-120b"
 
 
 def test_compute_cost_details_known_groq_and_unknown_models() -> None:

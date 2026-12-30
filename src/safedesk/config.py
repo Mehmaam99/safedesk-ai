@@ -56,13 +56,11 @@ class Settings:
     langfuse_public_key: str = os.getenv("LANGFUSE_PUBLIC_KEY", "")
     langfuse_secret_key: str = os.getenv("LANGFUSE_SECRET_KEY", "")
     langfuse_base_url: str = os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
-    use_litellm: bool = _bool("USE_LITELLM", True)
-    litellm_base_url: str = os.getenv("LITELLM_BASE_URL", "http://127.0.0.1:4000/v1")
-    litellm_master_key: str = os.getenv("LITELLM_MASTER_KEY", "")
-    litellm_api_key: str = (
-        os.getenv("LITELLM_API_KEY") or os.getenv("LITELLM_MASTER_KEY", "")
-    )
-    litellm_langfuse_enabled: bool = _bool("LITELLM_LANGFUSE_ENABLED", False)
+    use_portkey: bool = _bool("USE_PORTKEY", False)
+    portkey_base_url: str = os.getenv("PORTKEY_BASE_URL", "http://127.0.0.1:8787/v1")
+    portkey_api_key: str = os.getenv("PORTKEY_API_KEY", "")
+    portkey_primary_model: str = os.getenv("PORTKEY_PRIMARY_MODEL", "groq/openai/gpt-oss-20b")
+    portkey_backup_model: str = os.getenv("PORTKEY_BACKUP_MODEL", "groq/openai/gpt-oss-120b")
     mem0_enabled: bool = _bool("MEM0_ENABLED", False)
     mem0_llm_model: str = os.getenv("MEM0_LLM_MODEL", "openai/gpt-oss-20b")
     mem0_embed_model: str = os.getenv(

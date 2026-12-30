@@ -146,20 +146,13 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 | **Guardrails (local Guard/validators, no Hub token)** | Input/output validation guards (rules + optional Prompt Guard 2) | FR-08 | ? used (local/$0; no paid Hub token) | Input/output validation guards | FR-08 | ⬜ planned (not installed yet) |
 | **Llama Prompt Guard 2** (Groq, env-gated) | Prompt-injection / jailbreak classifier | FR-08 | ? used (env-gated, default off/$0) | Prompt-injection / jailbreak classifier | FR-08 | ⬜ planned (env-gated Groq model) |
 
-### LiteLLM Proxy Gateway Details (FR-04)
+### Portkey Local Gateway Details (FR-04)
 
-- **Files:** `litellm_config.yaml` (proxy config), `src/safedesk/gateway.py` (health check, alias map, `ChatOpenAI` builder, isolated launcher), `scripts/start_gateway.ps1` (PowerShell wrapper), `src/safedesk/models.py` (`get_model` routing).
-- **Kyun isolated `uv tool run`?** `litellm[proxy]` apne saath `mcp>=2` laata hai, jabke humara FastMCP stack `mcp==1.30.0` (`<2`) use karta hai (`langchain-mcp-adapters` constraint). Isolated `uv tool run --from "litellm[proxy]==1.115.1"` proxy ko alag environment me chalata hai — app `.venv` me `mcp`/`cryptography` untouched rehte hain aur app ko `litellm` SDK import karne ki zaroorat hi nahi (sirf `ChatOpenAI(base_url=...)`).
-- **Model aliases:** `primary` = `groq/openai/gpt-oss-20b`, `strong` = `groq/openai/gpt-oss-120b`. App me `groq:openai/gpt-oss-20b` → `primary`, `groq:openai/gpt-oss-120b` → `strong` map hota hai.
-- **Fallback & cooldown:** `router_settings` me bidirectional `fallbacks` (`primary: [strong]`, `strong: [primary]`), `num_retries: 1`, `cooldown_time: 60`, `allowed_fails: 1`. `429` ya `5xx` par failing model cooldown me chala jaata hai aur traffic doosre model par route hota hai. Agar proxy hi down ho (`USE_LITELLM=true` lekin health check fail), to `models.get_model` direct `ChatGroq` par fall back karta hai. `MODEL=fake` hamesha gateway bypass karta hai.
-- **Env vars:**
-  - `USE_LITELLM=true|false` (default `true`)
-  - `LITELLM_BASE_URL=http://127.0.0.1:4000/v1`
-  - `LITELLM_MASTER_KEY=sk-...` (LiteLLM 1.115+ security requirement — bina iske proxy boot refuse karta hai; `127.0.0.1` par bhi required)
-  - `LITELLM_API_KEY` (client Bearer key; agar empty ho to `LITELLM_MASTER_KEY` use hoti hai — `.env` me dono same rakhein, kabhi commit na karein)
-  - `LITELLM_LANGFUSE_ENABLED=false` (FR-05 me `true` + Langfuse keys hone par proxy `success_callback: ["langfuse"]` aur isolated `--with langfuse` ke saath start hota hai; warna callback disabled rehta hai)
-- **Commands:** `powershell -ExecutionPolicy Bypass -File scripts/start_gateway.ps1` ya `uv run python -m safedesk.gateway`. Windows console `cp1252` crash se bachne ke liye launcher `PYTHONUTF8=1` set karta hai.
-- **Tests:** `tests/test_gateway.py` (14 offline tests: alias mapping, health check + cache, `get_model` gateway/direct/fake routing, YAML fallback config, Langfuse gating, isolated launch command, env handling).
+- **Files:** `src/safedesk/gateway.py` (Portkey health/model wrapper), `src/safedesk/models.py` (routing), `scripts/start_portkey_gateway.ps1` (helper notes).
+- **Design:** app uses OpenAI-compatible client pointed at local Portkey OSS gateway (`PORTKEY_BASE_URL`). Primary model + backup model fallback (simple failover).
+- **Routing:** `USE_PORTKEY=true` + gateway reachable => Portkey; gateway down or `USE_PORTKEY=false` => direct Groq. `MODEL=fake` always bypasses gateway.
+- **Env vars:** `USE_PORTKEY`, `PORTKEY_BASE_URL`, `PORTKEY_API_KEY` (optional), `PORTKEY_PRIMARY_MODEL`, `PORTKEY_BACKUP_MODEL`.
+- **Tests:** `tests/test_gateway.py` (offline).
 
 ### PropDesk MCP Servers & Connectors (FR-02)
 
@@ -210,7 +203,7 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
   - `record_score`, `record_event`, `record_hitl_decision`, `trace_url`, `new_trace_id`, `flush` — sab `try/except` protected (observability kabhi agent run ko crash nahi karti).
   - `guardrails.py` → `guardrail_input` (`allow`/`block`/`escalate`) aur `guardrail_output` (`allow`/`withheld`) categorical scores + warning events. `app.py` aur `evals.py` → `hitl_decision` score aur eval `eval_pass` boolean scores.
 - **UI:** Streamlit sidebar me Langfuse `trace_id` aur **Open in Langfuse** link. HITL resume same `trace_id` par hota hai.
-- **LiteLLM proxy bridge:** `gateway.proxy_env()` Langfuse keys ko proxy env me pass karta hai (`LANGFUSE_HOST` + `LANGFUSE_BASE_URL` dono); `LITELLM_LANGFUSE_ENABLED=true` (ya `python -m safedesk.gateway --langfuse`) par proxy `success_callback: ["langfuse"]` ke saath start hota hai.
+- **Gateway note:** `gateway.proxy_env()` Langfuse keys ko proxy env me pass karta hai (`LANGFUSE_HOST` + `LANGFUSE_BASE_URL` dono); `LITELLM_LANGFUSE_ENABLED=true` (ya `python -m safedesk.gateway --langfuse`) par proxy `success_callback: ["langfuse"]` ke saath start hota hai.
   - **Important version pin:** LiteLLM `1.115.1` ka proxy `langfuse` callback sirf **`langfuse>=4.7,<5`** accept karta hai (`5.x` par startup `ImportError` deta hai — live verify hua). Isliye `proxy_launch_command` isolated env mein `--with "langfuse>=4.7,<5"` (`LITELLM_LANGFUSE_PKG_SPEC`) pass karta hai, jabke app `.venv` mein `langfuse==5.4.0` rehta hai. Live test mein proxy callback se `total_cost` bhi aaya.
   - Default `LITELLM_LANGFUSE_ENABLED=false` rakhna best hai taake duplicate traces na banein (app-side `CallbackHandler` poore agent tree ko cover karta hai).
 - **App traces cost pricing (automatic, no UI step):** app-side `GENERATION` spans par model name, tokens, latency aur `cost_details`/`total_cost` sab `PropDeskCallbackHandler` (`langfuse_handler()` se return hota hai) automatically bhejta hai — bina Langfuse UI mein manual model prices daale. Langfuse ke default catalog mein `gpt-oss` nahi hai aur `pk/sk` keys ko `models:CUD` permission nahi hoti, isliye subclass `on_llm_end` se pehle open generation span par `langfuse.observation.cost_details` set karta hai. Rates Groq reference (`$0.33`/`$0.71` per 1M for `120b`, `$0.17`/`$0.36` for `20b`) sirf **dashboard analytics estimate** hain — **asli Groq free-tier aur Langfuse Hobby bill $0.00 hai**. Unknown/fake models par koi fake cost nahi bhejta.
