@@ -252,3 +252,11 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 - **UI:** Streamlit HITL panel shows action type, args, editable fields, diff on edit, reject reason; logs decision to audit and Langfuse.
 - **Tests:** `tests/test_audit_fr09.py`, `tests/test_hitl.py`.
 
+### Outbound Connectors (FR-10)
+
+- **File:** `src/safedesk/connectors.py` (`send_whatsapp`, `send_email`, `create_github_issue`).
+- **Default:** `DRY_RUN=true` => no network/send; returns `mode=dry_run`, `sent=false`.
+- **Live mode:** only when `DRY_RUN=false` and required creds/URL are configured (SMTP / WhatsApp webhook / GitHub token+repo). Default remains safe/dry-run.
+- **Wiring:** `send_customer_reply` uses connectors (after HITL approval) and reports connector mode.
+- **Tests:** `tests/test_connectors_fr10.py`.
+

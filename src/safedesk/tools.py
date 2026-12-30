@@ -8,6 +8,7 @@ from pathlib import Path
 
 from langchain.tools import tool
 
+from safedesk.connectors import send_email, send_whatsapp
 from safedesk.propdesk_db import init_db, record_action_request
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "policies"
@@ -42,8 +43,12 @@ def refund_calculator(amount: float, percent: float) -> str:
 @tool
 def send_customer_reply(customer_id: str, subject: str, body: str) -> str:
     """Draft/send a reply to a customer. RISKY: requires human approval before sending."""
-    # Demo only: real system would call email/ticket API after approval.
-    return f"Reply ready for {customer_id}: {subject} | {body}"
+    wa = send_whatsapp(to=customer_id, body=body)
+    email = send_email(to=customer_id, subject=subject, body=body)
+    return (
+        f"Reply ready for {customer_id}: {subject} | {body} "
+        f"(whatsapp={wa['mode']}, email={email['mode']}, sent={wa['sent'] or email['sent']})"
+    )
 
 
 def _record(kind: str, ref_id: str, payload: dict) -> int:

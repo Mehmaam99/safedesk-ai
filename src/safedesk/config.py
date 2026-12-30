@@ -43,6 +43,12 @@ class Settings:
     prompt_guard_model: str = os.getenv(
         "PROMPT_GUARD_MODEL", "meta-llama/llama-prompt-guard-2-86m"
     )
+    dry_run: bool = _bool("DRY_RUN", True)
+    smtp_host: str = os.getenv("SMTP_HOST", "")
+    smtp_port: int = _int("SMTP_PORT", 587)
+    smtp_user: str = os.getenv("SMTP_USER", "")
+    smtp_password: str = os.getenv("SMTP_PASSWORD", "")
+    whatsapp_webhook_url: str = os.getenv("WHATSAPP_WEBHOOK_URL", "")
     decision_model: str = os.getenv("DECISION_MODEL", "")
     backup_model: str = os.getenv("BACKUP_MODEL", "")
     judge_model: str = os.getenv("JUDGE_MODEL", "")
