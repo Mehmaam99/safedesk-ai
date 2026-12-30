@@ -12,14 +12,31 @@ from safedesk.memory import MEMORY_TOOLS, make_memory_recall, make_memory_writer
 from safedesk.middleware import harness
 from safedesk.models import gateway_fallbacks, get_model
 from safedesk.prompts import SUPERVISOR_PROMPT
-from safedesk.tools import send_customer_reply
+from safedesk.tools import (
+    apply_discount,
+    create_booking_hold,
+    create_escalation_ticket,
+    send_customer_reply,
+)
 from safedesk.user_context import UserContext
 
 RISKY_TOOLS = {
     "send_customer_reply": {
         "allowed_decisions": ["approve", "edit", "reject"],
         "description": "Review this customer reply before it is sent.",
-    }
+    },
+    "create_booking_hold": {
+        "allowed_decisions": ["approve", "edit", "reject"],
+        "description": "Review this booking hold action before it is recorded.",
+    },
+    "apply_discount": {
+        "allowed_decisions": ["approve", "edit", "reject"],
+        "description": "Review this discount/concession before it is applied.",
+    },
+    "create_escalation_ticket": {
+        "allowed_decisions": ["approve", "edit", "reject"],
+        "description": "Review this escalation ticket before it is created.",
+    },
 }
 
 
@@ -27,7 +44,14 @@ def build_agent(model=None, checkpointer=None, store=None, classifier=None, trac
     model = model or get_model()
     return create_agent(
         model,
-        tools=[*team(model), send_customer_reply, *MEMORY_TOOLS],
+        tools=[
+            *team(model),
+            send_customer_reply,
+            create_booking_hold,
+            apply_discount,
+            create_escalation_ticket,
+            *MEMORY_TOOLS,
+        ],
         system_prompt=SUPERVISOR_PROMPT,
         middleware=[
             *([trace] if trace is not None else []),

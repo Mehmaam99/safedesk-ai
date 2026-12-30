@@ -5,6 +5,7 @@ import streamlit as st
 from langgraph.types import Command
 
 from safedesk.agent import build_agent
+from safedesk.audit import log_hitl_decision
 from safedesk.memory import get_provider
 from safedesk.observability import (
     Trace,
@@ -118,37 +119,65 @@ def handle_interrupt(out):
         return False
     req = interrupts[0].value
     action = req["action_requests"][0]
-    st.warning("Approval required before risky action")
-    st.json(action)
+    tool_name = action["name"]
+    args = dict(action.get("args", {}))
+    st.warning(f"Approval required before risky action: `{tool_name}`")
+    st.caption("Action type: " + tool_name)
+    st.json({"tool": tool_name, "args": args})
     decision = st.radio("Decision", ["approve", "edit", "reject"], key="decision")
-    edited_body = st.text_area(
-        "Edited body (only for edit)",
-        value=str(action["args"].get("body", "")),
-        key="edited_body",
-    )
+
+    edited_args = dict(args)
+    if args:
+        st.caption("Edit args (used only when decision=edit)")
+        for k, v in args.items():
+            edited_args[k] = st.text_area(f"{k}", value=str(v), key=f"edit_{tool_name}_{k}")
+    reject_reason = st.text_input("Reject reason (optional)", key="reject_reason")
+
+    if decision == "edit":
+        st.subheader("Diff (original vs edited)")
+        diff = {k: {"before": args.get(k), "after": edited_args.get(k)}
+                for k in sorted(set(args) | set(edited_args)) if args.get(k) != edited_args.get(k)}
+        st.json(diff or {"info": "no changes"})
+
     if st.button("Submit decision"):
         if decision == "edit":
-            edited = {"name": action["name"], "args": {**action["args"], "body": edited_body}}
+            edited = {"name": tool_name, "args": edited_args}
             payload = {"decisions": [{"type": "edit", "edited_action": edited}]}
+            final_args = edited_args
         elif decision == "reject":
-            payload = {"decisions": [{"type": "reject", "message": "Rejected by human reviewer."}]}
+            msg = reject_reason.strip() or "Rejected by human reviewer."
+            payload = {"decisions": [{"type": "reject", "message": msg}]}
+            final_args = None
         else:
             payload = {"decisions": [{"type": "approve"}]}
+            final_args = args
 
         run_cfg = traced(
             base_cfg(),
             user_id=user.user_id,
             thread_id=st.session_state.thread_id,
-            tags=["ui", "flow:hitl", f"hitl:{decision}"],
+            tags=["ui", "flow:hitl", f"hitl:{decision}", f"tool:{tool_name}"],
             trace_id=st.session_state.last_trace_id,
-            metadata={"flow": "hitl_resume", "hitl_decision": decision},
+            metadata={"flow": "hitl_resume", "hitl_decision": decision, "tool_name": tool_name},
         )
         run_cfg = merge_tags(run_cfg, f"hitl:{decision}")
         record_hitl_decision(
             decision,
-            tool_name=action["name"],
+            tool_name=tool_name,
             trace_id=extract_trace_id(run_cfg),
         )
+        log_hitl_decision(
+            thread_id=st.session_state.thread_id,
+            actor_user_id=user.user_id,
+            role=user.role,
+            action=tool_name,
+            tool_name=tool_name,
+            args=args,
+            decision=decision,
+            edited_args=final_args if decision == "edit" else None,
+            result={"reject_reason": reject_reason} if decision == "reject" else {"status": "submitted"},
+        )
+
         out2 = agent.invoke(Command(resume=payload), config=run_cfg, context=user)
         flush()
         update_trace_panel(run_cfg)

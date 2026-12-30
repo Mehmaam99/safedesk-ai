@@ -1,10 +1,14 @@
 """Local tools the agent can call."""
 from __future__ import annotations
 
+import json
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 
 from langchain.tools import tool
+
+from safedesk.propdesk_db import init_db, record_action_request
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "policies"
 
@@ -40,3 +44,49 @@ def send_customer_reply(customer_id: str, subject: str, body: str) -> str:
     """Draft/send a reply to a customer. RISKY: requires human approval before sending."""
     # Demo only: real system would call email/ticket API after approval.
     return f"Reply ready for {customer_id}: {subject} | {body}"
+
+
+def _record(kind: str, ref_id: str, payload: dict) -> int:
+    init_db()
+    return record_action_request(
+        created_at=datetime.now(UTC).isoformat(),
+        kind=kind,
+        status="approved_executed_local",
+        ref_id=ref_id,
+        payload_json=json.dumps(payload, ensure_ascii=False, default=str),
+        actor_user_id=str(payload.get("actor_user_id", "unknown")),
+        role=str(payload.get("role", "unknown")),
+    )
+
+
+@tool
+def create_booking_hold(booking_id: str, reason: str, hold_days: int = 7) -> str:
+    """Create a booking/unit hold request. RISKY: requires human approval before action."""
+    payload = {"booking_id": booking_id, "reason": reason, "hold_days": hold_days}
+    req_id = _record("booking_hold", booking_id, payload)
+    return (
+        f"Booking hold request recorded locally (request_id={req_id}, booking={booking_id}, "
+        f"hold_days={hold_days}). No external system was called."
+    )
+
+
+@tool
+def apply_discount(booking_id: str, discount_pct: float, reason: str) -> str:
+    """Apply a discount/concession to a booking. RISKY: requires human approval before action."""
+    payload = {"booking_id": booking_id, "discount_pct": discount_pct, "reason": reason}
+    req_id = _record("discount", booking_id, payload)
+    return (
+        f"Discount request recorded locally (request_id={req_id}, booking={booking_id}, "
+        f"discount_pct={discount_pct}). No billing/booking system was changed externally."
+    )
+
+
+@tool
+def create_escalation_ticket(customer_ref: str, issue: str, priority: str = "normal") -> str:
+    """Create an escalation/support ticket. RISKY: requires human approval before action."""
+    payload = {"customer_ref": customer_ref, "issue": issue, "priority": priority}
+    req_id = _record("escalation_ticket", customer_ref or "unknown", payload)
+    return (
+        f"Escalation ticket recorded locally (ticket_id={req_id}, ref={customer_ref}, "
+        f"priority={priority}). No external ticket system was called."
+    )

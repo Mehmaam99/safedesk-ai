@@ -77,6 +77,31 @@ CREATE INDEX IF NOT EXISTS idx_bookings_customer
     ON bookings(customer_id);
 CREATE INDEX IF NOT EXISTS idx_installments_booking_due
     ON installments(booking_id, due_date);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    thread_id TEXT NOT NULL,
+    actor_user_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    action TEXT NOT NULL,
+    tool_name TEXT NOT NULL,
+    args_json TEXT NOT NULL,
+    edited_args_json TEXT,
+    decision TEXT NOT NULL,
+    result_json TEXT
+);
+
+CREATE TABLE IF NOT EXISTS action_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    status TEXT NOT NULL,
+    ref_id TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    actor_user_id TEXT NOT NULL,
+    role TEXT NOT NULL
+);
 """
 
 
@@ -237,3 +262,55 @@ def get_customer_notes(
             "ORDER BY created_at DESC, note_id",
             (customer_id.strip().upper(),),
         ))
+
+def record_audit_event(
+    *,
+    created_at: str,
+    thread_id: str,
+    actor_user_id: str,
+    role: str,
+    action: str,
+    tool_name: str,
+    args_json: str,
+    decision: str,
+    edited_args_json: str | None = None,
+    result_json: str | None = None,
+    db_path: str | Path | None = None,
+) -> int:
+    with connect(db_path) as conn:
+        cur = conn.execute(
+            """INSERT INTO audit_log
+            (created_at, thread_id, actor_user_id, role, action, tool_name, args_json, edited_args_json, decision, result_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (created_at, thread_id, actor_user_id, role, action, tool_name, args_json, edited_args_json, decision, result_json),
+        )
+        return int(cur.lastrowid)
+
+
+def list_audit_events(limit: int = 50, db_path: str | Path | None = None) -> list[dict]:
+    with connect(db_path) as conn:
+        return _rows(conn.execute(
+            "SELECT * FROM audit_log ORDER BY id DESC LIMIT ?",
+            (int(limit),),
+        ))
+
+
+def record_action_request(
+    *,
+    created_at: str,
+    kind: str,
+    status: str,
+    ref_id: str,
+    payload_json: str,
+    actor_user_id: str,
+    role: str,
+    db_path: str | Path | None = None,
+) -> int:
+    with connect(db_path) as conn:
+        cur = conn.execute(
+            """INSERT INTO action_requests
+            (created_at, kind, status, ref_id, payload_json, actor_user_id, role)
+            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (created_at, kind, status, ref_id, payload_json, actor_user_id, role),
+        )
+        return int(cur.lastrowid)

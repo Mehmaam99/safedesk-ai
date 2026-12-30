@@ -245,3 +245,10 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 - **Reason codes:** recorded as Langfuse scores/events (`guardrail_input` / `guardrail_output` with reason metadata).
 - **$0/local:** deterministic rules run with no network; Prompt Guard is env-gated/off by default; no paid Guardrails Hub token required.
 
+### HITL + Audit (FR-09)
+
+- **Risky tools (HITL-gated, approve/edit/reject):** `send_customer_reply`, `create_booking_hold`, `apply_discount`, `create_escalation_ticket` (all local/dry-run; no external side effects in FR-09).
+- **Audit log:** SQLite `audit_log` table (`thread_id`, actor, role, action, args, edited args, decision, result, timestamp) via `src/safedesk/audit.py` / `propdesk_db.py`. Action requests also recorded in `action_requests`.
+- **UI:** Streamlit HITL panel shows action type, args, editable fields, diff on edit, reject reason; logs decision to audit and Langfuse.
+- **Tests:** `tests/test_audit_fr09.py`, `tests/test_hitl.py`.
+

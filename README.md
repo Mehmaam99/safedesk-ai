@@ -102,7 +102,7 @@ Master status + requirements document: [`docs/PROPDESK_PLAN.md`](docs/PROPDESK_P
 - [x] **FR-06 Memory via Mem0** - long-term facts with Groq LLM (free tier) + local fastembed embeddings + local Qdrant (`data/qdrant`); `MEM0_ENABLED=false` deterministic store fallback for offline CI/fake
 - [x] **FR-07 RBAC (Rank 1 / Rank 2)** - manager full PII, agent masked PII enforced in tool layer + role login
 - [x] **FR-08 Guardrails (Guardrails AI + Prompt Guard 2)** - injection guard, PII/secrets, no fake possession/ROI/discount promises
-- [ ] **FR-09 HITL risky actions + audit log** - send reply, hold unit, discount, escalation approval + SQLite audit table
+- [x] **FR-09 HITL risky actions + audit log** - send reply, hold unit, discount, escalation approval + SQLite audit table
 - [ ] **FR-10 Outbound connectors** - real WhatsApp/email/GitHub send adapters (dry-run default)
 - [ ] **FR-11 PropDesk evals + Langfuse scores** - 25-30 golden cases (quality + safety + RBAC + HITL), CI gate
 - [ ] **FR-12 Internal UI polish** - role login, context sidebar, citations, guardrail banner, Langfuse link, cost chip
