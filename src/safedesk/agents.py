@@ -21,7 +21,7 @@ from langchain.tools import ToolRuntime, tool
 
 from safedesk.comms_tools import COMMS_TOOLS
 from safedesk.mcp_tools import mcp_tools_for
-from safedesk.middleware import guard_tools, tool_error_message
+from safedesk.middleware import enforce_rbac, guard_tools, tool_error_message
 from safedesk.prompts import (
     BOOKING_CUSTOMER_PROMPT,
     COMMS_ESCALATION_PROMPT,
@@ -56,6 +56,7 @@ def small_harness():
         ToolRetryMiddleware(max_retries=1, retry_on=(ConnectionError, TimeoutError),
                             on_failure="error"),
         guard_tools,
+        enforce_rbac,
     ]
 
 

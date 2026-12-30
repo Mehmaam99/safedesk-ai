@@ -229,3 +229,11 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 - **Scope/RBAC note:** memory is scoped by staff `user_id`. FR-07 will extend role-aware PII masking rules (agent must not store unmasked PII).
 - **Tests:** `tests/test_mem0_memory.py` (config is local/free, provider routing, stub-CRUD dedupe/redaction, cross-thread remember/recall/forget tool flow, recall middleware injection) + existing `tests/test_memory.py` pass offline.
 
+### RBAC (FR-07)
+
+- **Files:** `src/safedesk/rbac.py` (role normalization + PII mask helpers), `src/safedesk/middleware.py` (`enforce_rbac` tool-boundary middleware + audit event), `src/safedesk/user_context.py` (`role`), `src/safedesk/agents.py` / `src/safedesk/agent.py` wiring, `app.py` login/role selector, `tests/test_rbac.py`.
+- **Roles:** `manager` (Rank 1) = full PII; `agent` (Rank 2) = masked PII. Default `manager` for backward-compatible internal flows; UI selector allows both.
+- **PII fields masked for agent:** `phone`, `email`, `cnic`, `address` (recursive dict/list masking at tool boundary).
+- **Enforcement:** `enforce_rbac` wraps tool results (`wrap_tool_call`) in supervisor + specialist harnesses; agent sees masked ToolMessage/content, manager sees original. Audit events: `rbac.pii_masked` (agent) / `rbac.pii_access` (manager PII viewed).
+- **Tests:** mask helpers, JSON-string masking, end-to-end agent-vs-manager invoke proof (no raw PII leaks in agent state), audit event emission.
+

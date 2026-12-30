@@ -20,6 +20,12 @@ from safedesk.observability import (
 from safedesk.persistence import open_state
 from safedesk.user_context import UserContext
 
+ROLE_OPTIONS = {"manager": "Manager (Rank 1) — full PII", "agent": "Agent (Rank 2) — masked PII"}
+USERS = {
+    "u-manager": ("Hamza (Manager)", "manager"),
+    "u-agent": ("Sara (Agent)", "agent"),
+}
+
 st.set_page_config(page_title="PropDesk AI")
 st.title("PropDesk AI - Sales & Booking Support")
 
@@ -32,11 +38,21 @@ def system():
 
 
 agent, state, trace = system()
-user = UserContext()
 if "thread_id" not in st.session_state:
     st.session_state.thread_id = uuid.uuid4().hex[:8]
 if "last_trace_id" not in st.session_state:
     st.session_state.last_trace_id = None
+if "active_user" not in st.session_state:
+    st.session_state.active_user = "u-manager"
+if "active_role" not in st.session_state:
+    st.session_state.active_role = USERS[st.session_state.active_user][1]
+
+
+def current_user() -> UserContext:
+    uid = st.session_state.active_user
+    role = st.session_state.active_role
+    name = USERS.get(uid, (uid, role))[0]
+    return UserContext(user_id=uid, name=name, role=role)
 
 
 def base_cfg() -> dict:
@@ -44,6 +60,20 @@ def base_cfg() -> dict:
 
 
 def render_sidebar():
+    st.sidebar.subheader("Login (demo)")
+    st.sidebar.selectbox(
+        "User",
+        options=list(USERS.keys()),
+        format_func=lambda uid: f"{USERS[uid][0]} [{uid}]",
+        key="active_user",
+    )
+    st.sidebar.selectbox(
+        "Role (RBAC)",
+        options=list(ROLE_OPTIONS.keys()),
+        format_func=lambda r: ROLE_OPTIONS[r],
+        key="active_role",
+    )
+    st.sidebar.caption(f"active: {user.name} · {ROLE_OPTIONS.get(user.role, user.role)}")
     if st.sidebar.button("New chat"):
         st.session_state.thread_id = uuid.uuid4().hex[:8]
         st.session_state.last_trace_id = None
@@ -130,6 +160,7 @@ def handle_interrupt(out):
     return True
 
 
+user = current_user()
 render_sidebar()
 render_messages()
 
