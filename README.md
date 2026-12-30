@@ -101,7 +101,7 @@ Master status + requirements document: [`docs/PROPDESK_PLAN.md`](docs/PROPDESK_P
 - [x] **FR-05 Langfuse observability** - end-to-end Langfuse v5 `CallbackHandler` on supervisor + nested specialist/MCP spans (`user_id`, `session_id=thread_id`, role/flow/specialist tags), guardrail + HITL scores/events, HITL resume on same `trace_id`, UI sidebar trace ID + "Open in Langfuse" link, optional LiteLLM proxy `success_callback`, graceful no-op without keys
 - [x] **FR-06 Memory via Mem0** - long-term facts with Groq LLM (free tier) + local fastembed embeddings + local Qdrant (`data/qdrant`); `MEM0_ENABLED=false` deterministic store fallback for offline CI/fake
 - [x] **FR-07 RBAC (Rank 1 / Rank 2)** - manager full PII, agent masked PII enforced in tool layer + role login
-- [ ] **FR-08 Guardrails (Guardrails AI + Prompt Guard 2)** - injection guard, PII/secrets, no fake possession/ROI/discount promises
+- [x] **FR-08 Guardrails (Guardrails AI + Prompt Guard 2)** - injection guard, PII/secrets, no fake possession/ROI/discount promises
 - [ ] **FR-09 HITL risky actions + audit log** - send reply, hold unit, discount, escalation approval + SQLite audit table
 - [ ] **FR-10 Outbound connectors** - real WhatsApp/email/GitHub send adapters (dry-run default)
 - [ ] **FR-11 PropDesk evals + Langfuse scores** - 25-30 golden cases (quality + safety + RBAC + HITL), CI gate

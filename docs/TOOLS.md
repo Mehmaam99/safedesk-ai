@@ -143,8 +143,8 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 | **langfuse** | End-to-end tracing, latency, tokens, cost, guardrail/HITL/eval scores | FR-05 | ✅ used (`>=5.4.0,<6`, verified 5.4.0) |
 | **LiteLLM Proxy** (`litellm[proxy]==1.115.1`, isolated via `uv tool run`) | Real LLM gateway: aliases `primary`/`strong`, 429/5xx fallback, cooldown, auth, Langfuse callback hook | FR-04 | ✅ used (isolated env; `pyyaml` in app `.venv`) |
 | **Mem0 (`mem0ai`)** + **Qdrant** + **fastembed** | Long-term user/buyer memory (Groq LLM + local ONNX embeddings + local on-disk Qdrant) | FR-06 | ? used (`mem0ai==2.2.1`, `qdrant-client==1.21.0`, `fastembed==0.10.0`) ? $0/local | Long-term user/buyer memory (Groq LLM + local embeddings + local vector store) | FR-06 | ⬜ planned (not installed yet) |
-| **Guardrails AI (`guardrails-ai`)** | Input/output validation guards | FR-08 | ⬜ planned (not installed yet) |
-| **Llama Prompt Guard 2** (Groq) | Prompt-injection / jailbreak classifier | FR-08 | ⬜ planned (env-gated Groq model) |
+| **Guardrails (local Guard/validators, no Hub token)** | Input/output validation guards (rules + optional Prompt Guard 2) | FR-08 | ? used (local/$0; no paid Hub token) | Input/output validation guards | FR-08 | ⬜ planned (not installed yet) |
+| **Llama Prompt Guard 2** (Groq, env-gated) | Prompt-injection / jailbreak classifier | FR-08 | ? used (env-gated, default off/$0) | Prompt-injection / jailbreak classifier | FR-08 | ⬜ planned (env-gated Groq model) |
 
 ### LiteLLM Proxy Gateway Details (FR-04)
 
@@ -236,4 +236,12 @@ Master plan & requirements: `docs/PROPDESK_PLAN.md`.
 - **PII fields masked for agent:** `phone`, `email`, `cnic`, `address` (recursive dict/list masking at tool boundary).
 - **Enforcement:** `enforce_rbac` wraps tool results (`wrap_tool_call`) in supervisor + specialist harnesses; agent sees masked ToolMessage/content, manager sees original. Audit events: `rbac.pii_masked` (agent) / `rbac.pii_access` (manager PII viewed).
 - **Tests:** mask helpers, JSON-string masking, end-to-end agent-vs-manager invoke proof (no raw PII leaks in agent state), audit event emission.
+
+### Guardrails (FR-08)
+
+- **Files:** `src/safedesk/guardrails.py` (input/output guards), `src/safedesk/config.py`, `tests/test_guardrails.py`, `tests/test_guardrails_fr08.py`.
+- **Input guard (rule-first, fail-closed):** blocks prompt injection / PII-secret exfiltration (`blocked_injection`, `blocked_pii_exfiltration`), fake possession/ROI/discount promises (`blocked_fake_promise`), escalates sensitive/legal/threat cases (`escalate_human`). Optional Prompt Guard 2 via Groq when `PROMPT_GUARD_ENABLED=true` (`PROMPT_GUARD_MODEL`, default `meta-llama/llama-prompt-guard-2-86m`) ? fail-closed on guard error.
+- **Output guard:** blocks secret/credential leaks and unauthorized fake-promise output; falls back to classifier leak check. Normal business contact fields remain RBAC-controlled (FR-07) so legitimate manager answers are not blanket-blocked.
+- **Reason codes:** recorded as Langfuse scores/events (`guardrail_input` / `guardrail_output` with reason metadata).
+- **$0/local:** deterministic rules run with no network; Prompt Guard is env-gated/off by default; no paid Guardrails Hub token required.
 

@@ -39,6 +39,10 @@ class Settings:
     github_token: str = os.getenv("GITHUB_TOKEN", "")
     guard_threshold: float = _float("GUARD_THRESHOLD", 0.5)
     guard_fail_open: bool = _bool("GUARD_FAIL_OPEN", False)
+    prompt_guard_enabled: bool = _bool("PROMPT_GUARD_ENABLED", False)
+    prompt_guard_model: str = os.getenv(
+        "PROMPT_GUARD_MODEL", "meta-llama/llama-prompt-guard-2-86m"
+    )
     decision_model: str = os.getenv("DECISION_MODEL", "")
     backup_model: str = os.getenv("BACKUP_MODEL", "")
     judge_model: str = os.getenv("JUDGE_MODEL", "")
